@@ -7,13 +7,13 @@ const aiServerService_1 = require("../services/aiServerService");
 const router = (0, express_1.Router)();
 router.post("/chat", auth_1.requireAuth, async (req, res) => {
     try {
-        const { message, provider, model, tools } = req.body;
+        const { message, chatId, provider, model, tools } = req.body;
         if (!message || typeof message !== "string") {
             return res.status(400).json({
                 error: "Message is required",
             });
         }
-        const result = await (0, aiChatService_1.sendAIChat)(req.userId, message, provider, model, tools);
+        const result = await (0, aiChatService_1.sendAIChat)(req.userId, message, provider, model, tools, chatId);
         return res.json(result);
     }
     catch (error) {

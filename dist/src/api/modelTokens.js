@@ -6,7 +6,30 @@ const auth_1 = require("../middleware/auth");
 const modelTokenService_1 = require("../services/modelTokenService");
 const credentialCache_1 = require("../services/credentialCache");
 const modelCache_1 = require("../services/modelCache");
+const node_net_1 = require("node:net");
 const router = (0, express_1.Router)();
+function isValidOllamaBaseUrl(value) {
+    try {
+        const url = new URL(value);
+        const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+        return (url.protocol === "https:" &&
+            !url.username &&
+            !url.password &&
+            (!url.port || url.port === "443") &&
+            (url.pathname === "/" || url.pathname === "") &&
+            !url.search &&
+            !url.hash &&
+            !(0, node_net_1.isIP)(hostname) &&
+            hostname.includes(".") &&
+            hostname !== "localhost" &&
+            !hostname.endsWith(".localhost") &&
+            !hostname.endsWith(".local") &&
+            !hostname.endsWith(".internal"));
+    }
+    catch {
+        return false;
+    }
+}
 router.get("/", auth_1.requireAuth, async (req, res) => {
     try {
         const userId = req.userId;
@@ -46,7 +69,9 @@ router.post("/:provider", auth_1.requireAuth, async (req, res) => {
         }
         if (!token || typeof token !== "string") {
             return res.status(400).json({
-                error: "Token is required",
+                error: provider === "ollama"
+                    ? "Ollama HTTPS base URL is required"
+                    : "Token is required",
             });
         }
         if (!provider || typeof provider !== "string") {
@@ -54,7 +79,14 @@ router.post("/:provider", auth_1.requireAuth, async (req, res) => {
                 error: "Provider is required",
             });
         }
-        const result = await (0, modelTokenService_1.saveModelToken)(userId, provider, token);
+        const value = token.trim();
+        if (provider === "ollama" &&
+            !isValidOllamaBaseUrl(value)) {
+            return res.status(400).json({
+                error: "Enter a public HTTPS base URL only (for example, https://your-tunnel.example.com). Localhost, IP addresses, paths, credentials, query strings, and custom ports are not allowed.",
+            });
+        }
+        const result = await (0, modelTokenService_1.saveModelToken)(userId, provider, value);
         (0, credentialCache_1.invalidateCachedCredential)(userId, provider);
         (0, modelCache_1.invalidateCachedModels)(userId, provider);
         return res.status(201).json({

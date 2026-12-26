@@ -51,6 +51,38 @@ export async function createToolConnection(
   return data;
 }
 
+export async function updateToolConnection(
+  userId: string,
+  integrationId: string,
+  credentials: ToolConnectionCredentials,
+) {
+  const encryptedCredentials = encryptSecret(
+    JSON.stringify(credentials),
+  );
+
+  const { data, error } = await supabase
+    .from("tool_connections")
+    .update({
+      encrypted_credentials: encryptedCredentials,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("user_id", userId)
+    .eq("integration_id", integrationId)
+    .eq("status", "connected")
+    .select(
+      "id, integration_id, connection_name, metadata, status, created_at, updated_at",
+    )
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `Failed to update tool connection: ${error.message}`,
+    );
+  }
+
+  return data;
+}
+
 export async function getToolConnection(
   userId: string,
   integrationId: string,

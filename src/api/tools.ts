@@ -11,6 +11,7 @@ import {
   createToolConnection,
   deleteToolConnection,
   getUserToolConnections,
+  updateToolConnection,
   validateToolConnectionCredentials,
   type ToolConnectionCredentials,
 } from "../services/toolConnectionService";
@@ -290,6 +291,99 @@ router.post(
 
       return res.status(500).json({
         error: "Failed to connect tool",
+      });
+    }
+  },
+);
+
+/**
+ * PUT /api/tools/:providerId/connect
+ *
+ * Replaces credentials on the current user's existing
+ * integration connection after validating the new values.
+ */
+router.put(
+  "/:providerId/connect",
+  requireAuth,
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.userId;
+      const { providerId } = req.params;
+      const { credentials } = req.body;
+
+      if (!userId) {
+        return res.status(401).json({
+          error: "Unauthorized",
+        });
+      }
+
+      if (!providerId || typeof providerId !== "string") {
+        return res.status(400).json({
+          error: "Provider ID is required",
+        });
+      }
+
+      if (
+        !credentials ||
+        typeof credentials !== "object" ||
+        Array.isArray(credentials)
+      ) {
+        return res.status(400).json({
+          error: "Credentials are required",
+        });
+      }
+
+      const { data: integration, error } = await supabase
+        .from("tool_integrations")
+        .select("id, provider_id")
+        .eq("provider_id", providerId)
+        .maybeSingle();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!integration) {
+        return res.status(404).json({
+          error: "Tool integration not found",
+        });
+      }
+
+      const validatedIntegration =
+        await validateToolConnectionCredentials(
+          integration.id,
+          credentials as ToolConnectionCredentials,
+        );
+
+      const result = await updateToolConnection(
+        userId,
+        validatedIntegration.id,
+        credentials as ToolConnectionCredentials,
+      );
+
+      if (!result) {
+        return res.status(404).json({
+          error: "Tool connection not found",
+        });
+      }
+
+      return res.json({
+        connection: {
+          id: result.id,
+          integrationId: result.integration_id,
+          providerId: validatedIntegration.provider_id,
+          connectionName: result.connection_name,
+          status: result.status,
+          metadata: result.metadata,
+          createdAt: result.created_at,
+          updatedAt: result.updated_at,
+        },
+      });
+    } catch (error) {
+      console.error("Failed to update tool credentials:", error);
+
+      return res.status(500).json({
+        error: "Failed to update tool credentials",
       });
     }
   },

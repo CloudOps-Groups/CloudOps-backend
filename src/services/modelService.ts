@@ -13,10 +13,6 @@ async function getProviderCredential(
   userId: string,
   provider: string,
 ): Promise<string | null> {
-  if (provider === "ollama") {
-    return null;
-  }
-
   const cachedCredential = getCachedCredential(
     userId,
     provider,
@@ -33,7 +29,9 @@ async function getProviderCredential(
 
   if (!apiKey) {
     throw new Error(
-      `No API key configured for provider: ${provider}`,
+      provider === "ollama"
+        ? "No Ollama HTTPS base URL configured"
+        : `No API key configured for provider: ${provider}`,
     );
   }
 
@@ -72,13 +70,11 @@ export async function getAvailableModels(
     `${env.aiServerUrl}/api/models/${provider}`,
     {
       method: "GET",
-      headers: {
-        ...(apiKey
-          ? {
-              Authorization: `Bearer ${apiKey}`,
-            }
-          : {}),
-      },
+      headers: provider === "ollama"
+        ? { "X-Ollama-Base-Url": apiKey ?? "" }
+        : apiKey
+          ? { Authorization: `Bearer ${apiKey}` }
+          : {},
     },
   );
 

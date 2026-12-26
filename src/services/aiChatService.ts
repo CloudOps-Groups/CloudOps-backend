@@ -19,10 +19,6 @@ async function getProviderCredential(
   userId: string,
   provider: string,
 ): Promise<string | null> {
-  if (provider === "ollama") {
-    return null;
-  }
-
   const cachedCredential = getCachedCredential(
     userId,
     provider,
@@ -39,7 +35,9 @@ async function getProviderCredential(
 
   if (!apiKey) {
     throw new Error(
-      `No API key configured for provider: ${provider}`,
+      provider === "ollama"
+        ? "No Ollama HTTPS base URL configured"
+        : `No API key configured for provider: ${provider}`,
     );
   }
 
@@ -85,7 +83,7 @@ export async function sendAIChat(
 ) {
   const selectedProvider = provider ?? "ollama";
 
-  const apiKey = await getProviderCredential(
+  const credential = await getProviderCredential(
     userId,
     selectedProvider,
   );
@@ -107,7 +105,12 @@ export async function sendAIChat(
     message,
     provider: selectedProvider,
     model,
-    apiKey: apiKey ?? undefined,
+    apiKey: selectedProvider === "ollama"
+      ? undefined
+      : credential ?? undefined,
+    ollamaBaseUrl: selectedProvider === "ollama"
+      ? credential ?? undefined
+      : undefined,
     toolCredentials,
     context,
   });
@@ -121,7 +124,7 @@ export async function generateAIChatTitle(
 ) {
   const selectedProvider = provider ?? "ollama";
 
-  const apiKey = await getProviderCredential(
+  const credential = await getProviderCredential(
     userId,
     selectedProvider,
   );
@@ -131,6 +134,11 @@ export async function generateAIChatTitle(
     message,
     provider: selectedProvider,
     model,
-    apiKey: apiKey ?? undefined,
+    apiKey: selectedProvider === "ollama"
+      ? undefined
+      : credential ?? undefined,
+    ollamaBaseUrl: selectedProvider === "ollama"
+      ? credential ?? undefined
+      : undefined,
   });
 }

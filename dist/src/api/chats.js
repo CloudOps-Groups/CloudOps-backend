@@ -5,6 +5,7 @@ const supabase_1 = require("../config/supabase");
 const auth_1 = require("../middleware/auth");
 const chatService_1 = require("../services/chatService");
 const messageService_1 = require("../services/messageService");
+const contextEmbeddingOrchestrator_1 = require("../services/contextEmbeddingOrchestrator");
 const aiChatService_1 = require("../services/aiChatService");
 const router = (0, express_1.Router)();
 router.get("/", auth_1.requireAuth, async (req, res) => {
@@ -256,6 +257,7 @@ router.post("/:chatId/messages", auth_1.requireAuth, async (req, res) => {
             });
         }
         const message = await (0, messageService_1.addMessage)(chatId, role, content);
+        await (0, contextEmbeddingOrchestrator_1.createMessageContext)(userId, chatId, message.id, content);
         return res.status(201).json({ message });
     }
     catch (error) {

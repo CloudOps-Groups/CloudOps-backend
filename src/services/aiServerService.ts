@@ -11,6 +11,7 @@ export interface AIChatRequest {
   provider?: string;
   model?: string;
   apiKey?: string;
+  ollamaBaseUrl?: string;
   toolCredentials?: Record<string, Record<string, unknown>>;
   context?: Array<{
     content: string;
@@ -134,6 +135,7 @@ export async function sendToAIServer(
     {
       ...request,
       api_key: request.apiKey,
+      ollama_base_url: request.ollamaBaseUrl,
       tool_credentials:
         request.toolCredentials,
     },
@@ -148,6 +150,7 @@ export async function generateChatTitle(
     {
       ...request,
       api_key: request.apiKey,
+      ollama_base_url: request.ollamaBaseUrl,
     },
   );
 }

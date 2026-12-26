@@ -9,8 +9,34 @@ import {
 import { saveModelToken } from "../services/modelTokenService";
 import { invalidateCachedCredential } from "../services/credentialCache";
 import { invalidateCachedModels } from "../services/modelCache";
+import { isIP } from "node:net";
 
 const router = Router();
+
+function isValidOllamaBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
+
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      (!url.port || url.port === "443") &&
+      (url.pathname === "/" || url.pathname === "") &&
+      !url.search &&
+      !url.hash &&
+      !isIP(hostname) &&
+      hostname.includes(".") &&
+      hostname !== "localhost" &&
+      !hostname.endsWith(".localhost") &&
+      !hostname.endsWith(".local") &&
+      !hostname.endsWith(".internal")
+    );
+  } catch {
+    return false;
+  }
+}
 
 router.get(
   "/",
@@ -70,7 +96,9 @@ router.post(
 
       if (!token || typeof token !== "string") {
         return res.status(400).json({
-          error: "Token is required",
+          error: provider === "ollama"
+            ? "Ollama HTTPS base URL is required"
+            : "Token is required",
         });
       }
 
@@ -80,10 +108,22 @@ router.post(
         });
       }
 
+      const value = token.trim();
+
+      if (
+        provider === "ollama" &&
+        !isValidOllamaBaseUrl(value)
+      ) {
+        return res.status(400).json({
+          error:
+            "Enter a public HTTPS base URL only (for example, https://your-tunnel.example.com). Localhost, IP addresses, paths, credentials, query strings, and custom ports are not allowed.",
+        });
+      }
+
       const result = await saveModelToken(
         userId,
         provider,
-        token,
+        value,
       );
 
       invalidateCachedCredential(userId, provider);

@@ -122,7 +122,7 @@ async function deleteToolConnection(userId, integrationId) {
 async function validateToolConnectionCredentials(integrationId, credentials) {
     const { data: integration, error } = await supabase_1.supabase
         .from("tool_integrations")
-        .select("provider_id, connection_schema, is_enabled")
+        .select("id, provider_id, connection_schema, is_enabled")
         .eq("id", integrationId)
         .maybeSingle();
     if (error) {
