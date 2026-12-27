@@ -3,7 +3,7 @@ import https from "node:https";
 
 import { env } from "../config/env";
 
-const AI_REQUEST_TIMEOUT_MS = 45 * 60 * 1000;
+const AI_REQUEST_TIMEOUT_MS = 240 * 1000;
 
 export interface AIChatRequest {
   userId: string;
