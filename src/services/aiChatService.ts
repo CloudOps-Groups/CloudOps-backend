@@ -9,6 +9,7 @@ import {
 import {
   generateChatTitle,
   sendToAIServer,
+  type AIChatRequest,
 } from "./aiServerService";
 import {
   retrieveContext,
@@ -74,14 +75,14 @@ async function getToolCredentials(
   return credentials;
 }
 
-export async function sendAIChat(
+export async function prepareAIChatRequest(
   userId: string,
   message: string,
   provider?: string,
   model?: string,
   tools?: string[],
   chatId?: string,
-) {
+): Promise<AIChatRequest> {
   const selectedProvider = provider ?? "ollama";
 
   const credential = await getProviderCredential(
@@ -107,7 +108,7 @@ export async function sendAIChat(
     connectedToolCount: Object.keys(toolCredentials).length,
   });
 
-  return sendToAIServer({
+  return {
     userId,
     message,
     provider: selectedProvider,
@@ -120,7 +121,27 @@ export async function sendAIChat(
       : undefined,
     toolCredentials,
     context,
-  });
+  };
+}
+
+export async function sendAIChat(
+  userId: string,
+  message: string,
+  provider?: string,
+  model?: string,
+  tools?: string[],
+  chatId?: string,
+) {
+  return sendToAIServer(
+    await prepareAIChatRequest(
+      userId,
+      message,
+      provider,
+      model,
+      tools,
+      chatId,
+    ),
+  );
 }
 
 export async function generateAIChatTitle(

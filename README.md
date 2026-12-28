@@ -274,7 +274,7 @@ CloudOps-backend/
 
 Every router below requires `requireAuth` on all endpoints.
 
-- **[`src/api/ai.ts`](src/api/ai.ts)** (`/api`): `POST /api/chat` validates `message`, delegates to `sendAIChat()`, relays `AIProviderError.status`, and returns `502` (`"AI server unavailable"`) for other errors.
+- **[`src/api/ai.ts`](src/api/ai.ts)** (`/api`): `POST /api/chat` validates `message`, delegates to `sendAIChat()`, relays `AIProviderError.status`, and returns `502` (`"AI server unavailable"`) for other errors. `POST /api/chat/stream` shares the same auth, rate limit, validation, and error mapping, but pipes the AI server's SSE response and aborts the upstream request when the client disconnects.
 - **[`src/api/auth.ts`](src/api/auth.ts)** (`/api/auth`): `GET /api/auth/me` returns `{ id: req.userId }`.
 - **[`src/api/chats.ts`](src/api/chats.ts)** (`/api/chats`): Manages chat CRUD, AI title generation (`POST /:chatId/title`), and message listing/creation (`/:chatId/messages`). Message routes confirm the chat belongs to `req.userId`. `POST /:chatId/messages` checks `role` and `content` are non-empty strings (without restricting `role` to an enum) and synchronously calls `createMessageContext()`.
 - **[`src/api/models.ts`](src/api/models.ts)** (`/api/models`): Proxies provider metadata (`GET /`) and returns cached or live models (`GET /:provider`).
@@ -340,6 +340,7 @@ All endpoints except `GET /health` require `Authorization: Bearer <supabase-jwt>
 | `GET /api/chats/:chatId/messages` | — | `200 { messages: [...] }` | Ordered by `created_at ASC` |
 | `POST /api/chats/:chatId/messages` | `{ role, content }` | `201 { message }` | Synchronously embeds with Gemini (`500` if no key) |
 | `POST /api/chat` | `{ message, chatId?, provider?, model?, tools? }` | `200 { response }` | `tools` currently ignored; 45m upstream timeout |
+| `POST /api/chat/stream` | same as `/api/chat` | `200 text/event-stream` | Streams `token`, `tool_start`, `tool_result`, `done`, `error` events from the AI server; client disconnect aborts upstream |
 
 **Example — Send a chat message:**
 

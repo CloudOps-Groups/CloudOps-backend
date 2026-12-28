@@ -4,8 +4,15 @@ import { validateBody } from "../middleware/validate";
 import { aiRateLimiter } from "../middleware/rateLimit";
 import { aiChatBodySchema } from "../validation/schemas";
 import { logger } from "../lib/logger";
-import { sendAIChat } from "../services/aiChatService";
-import { AIProviderError } from "../services/aiServerService";
+import {
+  prepareAIChatRequest,
+  sendAIChat,
+} from "../services/aiChatService";
+import {
+  AIProviderError,
+  openAIChatStream,
+} from "../services/aiServerService";
+import { getRequestId } from "../types/http";
 
 const router = Router();
 
@@ -39,6 +46,105 @@ router.post(
       }
 
       return res.status(502).json({
+        error: "AI server unavailable",
+      });
+    }
+  },
+);
+
+router.post(
+  "/chat/stream",
+  requireAuth,
+  aiRateLimiter,
+  validateBody(aiChatBodySchema),
+  async (req: AuthenticatedRequest, res) => {
+    const abortController = new AbortController();
+
+    try {
+      const { message, chatId, provider, model, tools } = req.body;
+
+      const aiRequest = await prepareAIChatRequest(
+        req.userId!,
+        message,
+        provider,
+        model,
+        tools,
+        chatId,
+      );
+
+      // Stop the upstream request as soon as the browser disconnects.
+      res.on("close", () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      });
+
+      const upstream = await openAIChatStream(aiRequest, {
+        signal: abortController.signal,
+      });
+
+      if (res.destroyed || res.writableEnded) {
+        upstream.stream.destroy();
+        return;
+      }
+
+      res.status(200);
+      res.setHeader(
+        "Content-Type",
+        upstream.contentType ??
+          "text/event-stream; charset=utf-8",
+      );
+      res.setHeader(
+        "Cache-Control",
+        "no-cache, no-transform",
+      );
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+
+      const finish = () => {
+        if (!res.writableEnded) {
+          res.end();
+        }
+      };
+
+      upstream.stream.on("error", (error) => {
+        logger.warn("AI stream interrupted", {
+          requestId: getRequestId(req),
+          error,
+        });
+        finish();
+      });
+      upstream.stream.on("aborted", finish);
+      upstream.stream.on("close", finish);
+
+      res.on("close", () => {
+        if (!upstream.stream.destroyed) {
+          upstream.stream.destroy();
+        }
+      });
+
+      upstream.stream.pipe(res);
+    } catch (error) {
+      if (res.destroyed || res.writableEnded) {
+        return;
+      }
+
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
+
+      logger.error("AI chat stream error", error);
+
+      if (error instanceof AIProviderError) {
+        res.status(error.status).json({
+          error: error.message,
+        });
+        return;
+      }
+
+      res.status(502).json({
         error: "AI server unavailable",
       });
     }
