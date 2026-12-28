@@ -1,10 +1,33 @@
-import postgres from "postgres";
+import type postgres from "postgres";
 
 import { env } from "./env";
 
 export type SqlParams = postgres.ParameterOrJSON<never>[];
 
-let client: postgres.Sql | undefined;
+type PostgresClient = postgres.Sql;
+
+let client: PostgresClient | undefined;
+let clientPromise: Promise<PostgresClient> | undefined;
+
+async function createClient(): Promise<PostgresClient> {
+  if (!env.databaseUrl) {
+    throw new Error("DATABASE_URL is required");
+  }
+
+  // Dynamic import keeps the ESM-only `postgres` package loadable from
+  // the CommonJS Vercel serverless build on older Node.js runtimes.
+  const { default: createPostgres } = await import("postgres");
+
+  client = createPostgres(env.databaseUrl, {
+    max: 1,
+    prepare: false,
+    ssl: "require",
+    idle_timeout: 20,
+    connect_timeout: 10,
+  });
+
+  return client;
+}
 
 /**
  * Create the Postgres.js client once per process.
@@ -12,27 +35,25 @@ let client: postgres.Sql | undefined;
  * max: 1 connection per warm serverless instance,
  * prepare: false (pooler does not support prepared statements).
  */
-export function getSql(): postgres.Sql {
-  if (!client) {
-    if (!env.databaseUrl) {
-      throw new Error("DATABASE_URL is required");
-    }
+export async function getSql(): Promise<PostgresClient> {
+  if (client) {
+    return client;
+  }
 
-    client = postgres(env.databaseUrl, {
-      max: 1,
-      prepare: false,
-      ssl: "require",
-      idle_timeout: 20,
-      connect_timeout: 10,
+  if (!clientPromise) {
+    clientPromise = createClient().catch((error) => {
+      clientPromise = undefined;
+      throw error;
     });
   }
 
-  return client;
+  return clientPromise;
 }
 
 /** Verify connectivity when the backend starts. */
 export async function connectDatabase(): Promise<void> {
-  await getSql()`select 1`;
+  const sql = await getSql();
+  await sql`select 1`;
   console.log("Postgres connection verified");
 }
 
@@ -56,12 +77,16 @@ export async function query<T = Record<string, unknown>>(
   key: string,
   params: SqlParams = [],
 ): Promise<T[]> {
-  return getSql().unsafe<T[]>(getQuery(queries, key), params);
+  const sql = await getSql();
+  return sql.unsafe<T[]>(getQuery(queries, key), params);
 }
 
 export async function closeDatabase(): Promise<void> {
+  clientPromise = undefined;
+
   if (client) {
-    await client.end();
+    const activeClient = client;
     client = undefined;
+    await activeClient.end();
   }
 }
