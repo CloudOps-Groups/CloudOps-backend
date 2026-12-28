@@ -1,4 +1,5 @@
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { MODEL_TOKEN_SQL } from "../sql/modelTokens";
 import {
   encryptSecret,
   decryptSecret,
@@ -11,28 +12,16 @@ export async function saveModelToken(
 ) {
   const encryptedToken = encryptSecret(token);
 
-  const { data, error } = await supabase
-    .from("model_api_tokens")
-    .upsert(
-      {
-        user_id: userId,
-        provider,
-        encrypted_token: encryptedToken,
-        is_configured: true,
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "user_id,provider",
-      },
-    )
-    .select("id, provider, is_configured")
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to save model token: ${error.message}`,
-    );
-  }
+  const [data] = await query<{
+    id: string;
+    provider: string;
+    is_configured: boolean;
+  }>(MODEL_TOKEN_SQL, "save", [
+    userId,
+    provider,
+    encryptedToken,
+    new Date().toISOString(),
+  ]);
 
   return data;
 }
@@ -41,18 +30,9 @@ export async function getModelToken(
   userId: string,
   provider: string,
 ): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("model_api_tokens")
-    .select("encrypted_token")
-    .eq("user_id", userId)
-    .eq("provider", provider)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(
-      `Failed to get model token: ${error.message}`,
-    );
-  }
+  const [data] = await query<{
+    encrypted_token: string;
+  }>(MODEL_TOKEN_SQL, "get", [userId, provider]);
 
   if (!data) {
     return null;

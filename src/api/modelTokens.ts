@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { MODEL_TOKEN_SQL } from "../sql/modelTokens";
 
 import {
   requireAuth,
@@ -51,14 +52,12 @@ router.get(
         });
       }
 
-      const { data, error } = await supabase
-        .from("model_api_tokens")
-        .select("provider, is_configured")
-        .eq("user_id", userId);
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const data = await query<{
+        provider: string;
+        is_configured: boolean;
+      }>(MODEL_TOKEN_SQL, "listConfigured", [
+        userId,
+      ]);
 
       return res.json(
         data.map((item) => ({
@@ -164,15 +163,10 @@ router.delete(
         });
       }
 
-      const { error } = await supabase
-        .from("model_api_tokens")
-        .delete()
-        .eq("user_id", userId)
-        .eq("provider", provider);
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      await query(MODEL_TOKEN_SQL, "delete", [
+        userId,
+        provider,
+      ]);
 
       invalidateCachedCredential(userId, provider);
       invalidateCachedModels(userId, provider);

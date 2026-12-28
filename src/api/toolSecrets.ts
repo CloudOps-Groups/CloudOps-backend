@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { TOOL_SECRET_SQL } from "../sql/toolSecrets";
 
 import {
   requireAuth,
@@ -25,14 +26,12 @@ router.get(
         });
       }
 
-      const { data, error } = await supabase
-        .from("tool_secrets")
-        .select("tool_id, is_configured")
-        .eq("user_id", userId);
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const data = await query<{
+        tool_id: string;
+        is_configured: boolean;
+      }>(TOOL_SECRET_SQL, "listConfigured", [
+        userId,
+      ]);
 
       return res.json({
         tools: data.map((item) => ({
@@ -127,15 +126,10 @@ router.delete(
         });
       }
 
-      const { error } = await supabase
-        .from("tool_secrets")
-        .delete()
-        .eq("user_id", userId)
-        .eq("tool_id", toolId);
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      await query(TOOL_SECRET_SQL, "delete", [
+        userId,
+        toolId,
+      ]);
 
       return res.json({
         success: true,

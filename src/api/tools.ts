@@ -5,7 +5,8 @@ import {
   AuthenticatedRequest,
 } from "../middleware/auth";
 
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { TOOL_INTEGRATION_SQL } from "../sql/toolIntegrations";
 
 import {
   createToolConnection,
@@ -39,26 +40,15 @@ router.get(
         });
       }
 
-      const { data: integrations, error } =
-        await supabase
-          .from("tool_integrations")
-          .select(
-            `
-            id,
-            provider_id,
-            name,
-            description,
-            source_type,
-            connection_schema,
-            is_enabled
-            `,
-          )
-          .eq("is_enabled", true)
-          .order("name");
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const integrations = await query<{
+        id: string;
+        provider_id: string;
+        name: string;
+        description: string | null;
+        source_type: string;
+        connection_schema: Record<string, unknown> | null;
+        is_enabled: boolean;
+      }>(TOOL_INTEGRATION_SQL, "listEnabled");
 
       const connections =
         await getUserToolConnections(userId);
@@ -75,7 +65,7 @@ router.get(
           ]),
       );
 
-      const result = (integrations ?? []).map(
+      const result = integrations.map(
         (integration) => {
           const connection =
             connectionByProvider.get(
@@ -234,16 +224,10 @@ router.post(
         });
       }
 
-      const { data: integration, error } =
-        await supabase
-          .from("tool_integrations")
-          .select("id, provider_id")
-          .eq("provider_id", providerId)
-          .maybeSingle();
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const [integration] = await query<{
+        id: string;
+        provider_id: string;
+      }>(TOOL_INTEGRATION_SQL, "getByProvider", [providerId]);
 
       if (!integration) {
         return res.status(404).json({
@@ -333,15 +317,10 @@ router.put(
         });
       }
 
-      const { data: integration, error } = await supabase
-        .from("tool_integrations")
-        .select("id, provider_id")
-        .eq("provider_id", providerId)
-        .maybeSingle();
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const [integration] = await query<{
+        id: string;
+        provider_id: string;
+      }>(TOOL_INTEGRATION_SQL, "getByProvider", [providerId]);
 
       if (!integration) {
         return res.status(404).json({
@@ -417,16 +396,9 @@ router.delete(
         });
       }
 
-      const { data: integration, error } =
-        await supabase
-          .from("tool_integrations")
-          .select("id")
-          .eq("provider_id", providerId)
-          .maybeSingle();
-
-      if (error) {
-        throw new Error(error.message);
-      }
+      const [integration] = await query<{
+        id: string;
+      }>(TOOL_INTEGRATION_SQL, "getByProvider", [providerId]);
 
       if (!integration) {
         return res.status(404).json({

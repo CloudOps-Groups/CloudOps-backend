@@ -2,7 +2,8 @@ import express from "express";
 import cors from "cors";
 
 import { env } from "./config/env";
-import { supabase } from "./config/supabase";
+import { query } from "./config/db";
+import { HEALTH_SQL } from "./sql/health";
 
 import authRouter from "./api/auth";
 import modelsRouter from "./api/models";
@@ -11,6 +12,7 @@ import toolSecretsRouter from "./api/toolSecrets";
 import chatsRouter from "./api/chats";
 import aiRouter from "./api/ai";
 import toolsRouter from "./api/tools";
+import statusRouter from "./api/status";
 
 const app = express();
 
@@ -23,12 +25,11 @@ app.use(
 app.use(express.json());
 
 app.get("/health", async (_req, res) => {
-  const { error } = await supabase
-    .from("users")
-    .select("id")
-    .limit(1);
+  try {
+    await query(HEALTH_SQL, "healthCheck");
+  } catch (error) {
+    console.error("Health check failed:", error);
 
-  if (error) {
     return res.status(500).json({
       status: "error",
       supabase: false,
@@ -41,6 +42,7 @@ app.get("/health", async (_req, res) => {
   });
 });
 
+app.use("/api/status", statusRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/models", modelsRouter);
 app.use("/api/model-tokens", modelTokensRouter);

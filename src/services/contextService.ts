@@ -1,4 +1,5 @@
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { CONTEXT_CHUNK_SQL } from "../sql/contextChunks";
 
 export interface ContextChunk {
   id: string;
@@ -21,42 +22,25 @@ export async function saveContextChunk(
   chunkIndex = 0,
   metadata: Record<string, unknown> = {},
 ): Promise<ContextChunk> {
-  const { data, error } = await supabase
-    .from("context_chunks")
-    .upsert(
-      {
-        user_id: userId,
-        chat_id: chatId,
-        source_type: sourceType,
-        source_id: sourceId,
-        chunk_index: chunkIndex,
-        content,
-        embedding,
-        metadata,
-      },
-      {
-        onConflict: "source_type,source_id,chunk_index",
-      },
-    )
-    .select(
-      `
-      id,
-      chat_id,
-      source_type,
-      source_id,
-      chunk_index,
-      content,
-      metadata,
-      created_at
-      `,
-    )
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to save context chunk: ${error.message}`,
-    );
-  }
+  const [data] = await query<{
+    id: string;
+    chat_id: string;
+    source_type: "message" | "file";
+    source_id: string;
+    chunk_index: number;
+    content: string;
+    metadata: Record<string, unknown> | null;
+    created_at: string;
+  }>(CONTEXT_CHUNK_SQL, "saveChunk", [
+    userId,
+    chatId,
+    sourceType,
+    sourceId,
+    chunkIndex,
+    content,
+    JSON.stringify(embedding),
+    JSON.stringify(metadata),
+  ]);
 
   return {
     id: data.id,
@@ -76,21 +60,15 @@ export async function searchContext(
   embedding: number[],
   limit = 5,
 ) {
-  const { data, error } = await supabase.rpc(
-    "match_context_chunks",
-    {
-      query_embedding: embedding,
-      match_user_id: userId,
-      match_chat_id: chatId,
-      match_count: limit,
-    },
-  );
+  const rows = await query<{
+    content: string;
+    similarity: number;
+  }>(CONTEXT_CHUNK_SQL, "search", [
+    JSON.stringify(embedding),
+    userId,
+    chatId,
+    limit,
+  ]);
 
-  if (error) {
-    throw new Error(
-      `Failed to search context: ${error.message}`,
-    );
-  }
-
-  return data ?? [];
+  return rows ?? [];
 }

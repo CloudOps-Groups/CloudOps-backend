@@ -1,4 +1,5 @@
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { TOOL_SECRET_SQL } from "../sql/toolSecrets";
 import {
   encryptSecret,
   decryptSecret,
@@ -11,28 +12,16 @@ export async function saveToolSecret(
 ) {
   const encryptedCredentials = encryptSecret(credentials);
 
-  const { data, error } = await supabase
-    .from("tool_secrets")
-    .upsert(
-      {
-        user_id: userId,
-        tool_id: toolId,
-        encrypted_credentials: encryptedCredentials,
-        is_configured: true,
-        updated_at: new Date().toISOString(),
-      },
-      {
-        onConflict: "user_id,tool_id",
-      },
-    )
-    .select("id, tool_id, is_configured")
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to save tool secret: ${error.message}`,
-    );
-  }
+  const [data] = await query<{
+    id: string;
+    tool_id: string;
+    is_configured: boolean;
+  }>(TOOL_SECRET_SQL, "save", [
+    userId,
+    toolId,
+    encryptedCredentials,
+    new Date().toISOString(),
+  ]);
 
   return data;
 }
@@ -41,18 +30,9 @@ export async function getToolSecret(
   userId: string,
   toolId: string,
 ): Promise<string | null> {
-  const { data, error } = await supabase
-    .from("tool_secrets")
-    .select("encrypted_credentials")
-    .eq("user_id", userId)
-    .eq("tool_id", toolId)
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(
-      `Failed to get tool secret: ${error.message}`,
-    );
-  }
+  const [data] = await query<{
+    encrypted_credentials: string;
+  }>(TOOL_SECRET_SQL, "get", [userId, toolId]);
 
   if (!data) {
     return null;
