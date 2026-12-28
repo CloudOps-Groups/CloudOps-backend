@@ -1,4 +1,6 @@
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { TOOL_CONNECTION_SQL } from "../sql/toolConnections";
+import { TOOL_INTEGRATION_SQL } from "../sql/toolIntegrations";
 import { decryptSecret, encryptSecret } from "./encryption";
 
 export interface ToolConnectionCredentials {
@@ -17,6 +19,37 @@ interface ToolConnectionSchema {
   fields?: ToolConnectionField[];
 }
 
+interface ToolConnectionRow {
+  id: string;
+  integration_id: string;
+  connection_name: string;
+  metadata: Record<string, unknown>;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ToolConnectionWithSecretRow extends ToolConnectionRow {
+  encrypted_credentials: string;
+  provider_id: string | null;
+}
+
+function mapToolConnection(row: ToolConnectionWithSecretRow) {
+  return {
+    id: row.id,
+    integrationId: row.integration_id,
+    providerId: row.provider_id ?? null,
+    connectionName: row.connection_name,
+    metadata: row.metadata,
+    status: row.status,
+    credentials: JSON.parse(
+      decryptSecret(row.encrypted_credentials),
+    ) as ToolConnectionCredentials,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
 export async function createToolConnection(
   userId: string,
   integrationId: string,
@@ -28,25 +61,17 @@ export async function createToolConnection(
     JSON.stringify(credentials),
   );
 
-  const { data, error } = await supabase
-    .from("tool_connections")
-    .insert({
-      user_id: userId,
-      integration_id: integrationId,
-      connection_name: connectionName,
-      encrypted_credentials: encryptedCredentials,
-      metadata,
-    })
-    .select(
-      "id, integration_id, connection_name, metadata, status, created_at, updated_at",
-    )
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to create tool connection: ${error.message}`,
-    );
-  }
+  const [data] = await query<ToolConnectionRow>(
+    TOOL_CONNECTION_SQL,
+    "create",
+    [
+      userId,
+      integrationId,
+      connectionName,
+      encryptedCredentials,
+      JSON.stringify(metadata),
+    ],
+  );
 
   return data;
 }
@@ -60,153 +85,57 @@ export async function updateToolConnection(
     JSON.stringify(credentials),
   );
 
-  const { data, error } = await supabase
-    .from("tool_connections")
-    .update({
-      encrypted_credentials: encryptedCredentials,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("user_id", userId)
-    .eq("integration_id", integrationId)
-    .eq("status", "connected")
-    .select(
-      "id, integration_id, connection_name, metadata, status, created_at, updated_at",
-    )
-    .maybeSingle();
+  const [data] = await query<ToolConnectionRow>(
+    TOOL_CONNECTION_SQL,
+    "update",
+    [
+      userId,
+      integrationId,
+      encryptedCredentials,
+      new Date().toISOString(),
+    ],
+  );
 
-  if (error) {
-    throw new Error(
-      `Failed to update tool connection: ${error.message}`,
-    );
-  }
-
-  return data;
+  return data ?? null;
 }
 
 export async function getToolConnection(
   userId: string,
   integrationId: string,
 ) {
-  const { data, error } = await supabase
-    .from("tool_connections")
-    .select(
-      `
-      id,
-      integration_id,
-      connection_name,
-      encrypted_credentials,
-      metadata,
-      status,
-      created_at,
-      updated_at,
-      tool_integrations (
-        provider_id
-      )
-      `,
-    )
-    .eq("user_id", userId)
-    .eq("integration_id", integrationId)
-    .eq("status", "connected")
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(
-      `Failed to get tool connection: ${error.message}`,
-    );
-  }
+  const [data] = await query<ToolConnectionWithSecretRow>(
+    TOOL_CONNECTION_SQL,
+    "getOne",
+    [userId, integrationId],
+  );
 
   if (!data) {
     return null;
   }
 
-  const integration = Array.isArray(data.tool_integrations)
-    ? data.tool_integrations[0]
-    : data.tool_integrations;
-
-  const credentials = JSON.parse(
-    decryptSecret(data.encrypted_credentials),
-  ) as ToolConnectionCredentials;
-
-  return {
-    id: data.id,
-    integrationId: data.integration_id,
-    providerId: integration?.provider_id ?? null,
-    connectionName: data.connection_name,
-    metadata: data.metadata,
-    status: data.status,
-    credentials,
-    created_at: data.created_at,
-    updated_at: data.updated_at,
-  };
+  return mapToolConnection(data);
 }
 
 export async function getUserToolConnections(
   userId: string,
 ) {
-  const { data, error } = await supabase
-    .from("tool_connections")
-    .select(
-      `
-      id,
-      integration_id,
-      connection_name,
-      encrypted_credentials,
-      metadata,
-      status,
-      created_at,
-      updated_at,
-      tool_integrations (
-        provider_id
-      )
-      `,
-    )
-    .eq("user_id", userId)
-    .eq("status", "connected");
+  const rows = await query<ToolConnectionWithSecretRow>(
+    TOOL_CONNECTION_SQL,
+    "listConnected",
+    [userId],
+  );
 
-  if (error) {
-    throw new Error(
-      `Failed to get tool connections: ${error.message}`,
-    );
-  }
-
-  return (data ?? []).map((connection) => {
-    const integration = Array.isArray(
-      connection.tool_integrations,
-    )
-      ? connection.tool_integrations[0]
-      : connection.tool_integrations;
-
-    return {
-      id: connection.id,
-      integrationId: connection.integration_id,
-      providerId: integration?.provider_id ?? null,
-      connectionName: connection.connection_name,
-      metadata: connection.metadata,
-      status: connection.status,
-      credentials: JSON.parse(
-        decryptSecret(connection.encrypted_credentials),
-      ) as ToolConnectionCredentials,
-      created_at: connection.created_at,
-      updated_at: connection.updated_at,
-    };
-  });
+  return rows.map(mapToolConnection);
 }
 
 export async function deleteToolConnection(
   userId: string,
   integrationId: string,
 ) {
-  const { error } = await supabase
-    .from("tool_connections")
-    .delete()
-    .eq("user_id", userId)
-    .eq("integration_id", integrationId);
-
-  if (error) {
-    throw new Error(
-      `Failed to delete tool connection: ${error.message}`,
-    );
-  }
+  await query(TOOL_CONNECTION_SQL, "delete", [
+    userId,
+    integrationId,
+  ]);
 }
 
 /**
@@ -217,37 +146,24 @@ export async function validateToolConnectionCredentials(
   integrationId: string,
   credentials: ToolConnectionCredentials,
 ) {
-  const { data: integration, error } =
-    await supabase
-      .from("tool_integrations")
-      .select(
-        "id, provider_id, connection_schema, is_enabled",
-      )
-      .eq("id", integrationId)
-      .maybeSingle();
-
-  if (error) {
-    throw new Error(
-      `Failed to load tool integration: ${error.message}`,
-    );
-  }
+  const [integration] = await query<{
+    id: string;
+    provider_id: string;
+    connection_schema: ToolConnectionSchema | null;
+    is_enabled: boolean;
+  }>(TOOL_INTEGRATION_SQL, "getIntegrationById", [
+    integrationId,
+  ]);
 
   if (!integration) {
-    throw new Error(
-      "Tool integration not found",
-    );
+    throw new Error("Tool integration not found");
   }
 
   if (!integration.is_enabled) {
-    throw new Error(
-      "Tool integration is disabled",
-    );
+    throw new Error("Tool integration is disabled");
   }
 
-  const schema =
-    (integration.connection_schema ??
-      {}) as ToolConnectionSchema;
-
+  const schema = integration.connection_schema ?? {};
   const fields = schema.fields ?? [];
 
   for (const field of fields) {

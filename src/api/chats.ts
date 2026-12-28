@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { CHAT_SQL } from "../sql/chats";
 
 import {
   requireAuth,
@@ -320,17 +321,11 @@ router.get(
         });
       }
 
-      const { data: chat, error: chatError } =
-        await supabase
-          .from("chats")
-          .select("id")
-          .eq("id", chatId)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-      if (chatError) {
-        throw new Error(chatError.message);
-      }
+      const [chat] = await query<{ id: string }>(
+        CHAT_SQL,
+        "getOwnedChatId",
+        [chatId, userId],
+      );
 
       if (!chat) {
         return res.status(404).json({
@@ -386,17 +381,11 @@ router.post(
         });
       }
 
-      const { data: chat, error: chatError } =
-        await supabase
-          .from("chats")
-          .select("id")
-          .eq("id", chatId)
-          .eq("user_id", userId)
-          .maybeSingle();
-
-      if (chatError) {
-        throw new Error(chatError.message);
-      }
+      const [chat] = await query<{ id: string }>(
+        CHAT_SQL,
+        "getOwnedChatId",
+        [chatId, userId],
+      );
 
       if (!chat) {
         return res.status(404).json({

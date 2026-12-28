@@ -1,4 +1,14 @@
-import { supabase } from "../config/supabase";
+import { query } from "../config/db";
+import { CHAT_SQL } from "../sql/chats";
+
+interface ChatRow {
+  id: string;
+  title: string;
+  provider: string | null;
+  model: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export async function createChat(
   userId: string,
@@ -6,66 +16,30 @@ export async function createChat(
   provider?: string,
   model?: string,
 ) {
-  const { data, error } = await supabase
-    .from("chats")
-    .insert({
-      user_id: userId,
-      title,
-      provider,
-      model,
-    })
-    .select(
-      "id, title, provider, model, created_at, updated_at",
-    )
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to create chat: ${error.message}`,
-    );
-  }
+  const [data] = await query<ChatRow>(CHAT_SQL, "create", [
+    userId,
+    title,
+    provider ?? null,
+    model ?? null,
+  ]);
 
   return data;
 }
 
 export async function getUserChats(userId: string) {
-  const { data, error } = await supabase
-    .from("chats")
-    .select(
-      "id, title, provider, model, created_at, updated_at",
-    )
-    .eq("user_id", userId)
-    .order("updated_at", { ascending: false });
-
-  if (error) {
-    throw new Error(
-      `Failed to get chats: ${error.message}`,
-    );
-  }
-
-  return data;
+  return query<ChatRow>(CHAT_SQL, "listByUser", [userId]);
 }
 
 export async function getChat(
   userId: string,
   chatId: string,
 ) {
-  const { data, error } = await supabase
-    .from("chats")
-    .select(
-      "id, title, provider, model, created_at, updated_at",
-    )
-    .eq("id", chatId)
-    .eq("user_id", userId)
-    .maybeSingle();
+  const [data] = await query<ChatRow>(CHAT_SQL, "getById", [
+    chatId,
+    userId,
+  ]);
 
-  if (error) {
-    throw new Error(
-      `Failed to get chat: ${error.message}`,
-    );
-  }
-
-  return data;
+  return data ?? null;
 }
 
 export async function updateChatTitle(
@@ -79,24 +53,12 @@ export async function updateChatTitle(
     throw new Error("Chat title cannot be empty");
   }
 
-  const { data, error } = await supabase
-    .from("chats")
-    .update({
-      title: trimmedTitle,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", chatId)
-    .eq("user_id", userId)
-    .select(
-      "id, title, provider, model, created_at, updated_at",
-    )
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(
-      `Failed to update chat title: ${error.message}`,
-    );
-  }
+  const [data] = await query<ChatRow>(CHAT_SQL, "updateTitle", [
+    chatId,
+    userId,
+    trimmedTitle,
+    new Date().toISOString(),
+  ]);
 
   if (!data) {
     throw new Error("Chat not found");
@@ -109,15 +71,5 @@ export async function deleteChat(
   userId: string,
   chatId: string,
 ) {
-  const { error } = await supabase
-    .from("chats")
-    .delete()
-    .eq("id", chatId)
-    .eq("user_id", userId);
-
-  if (error) {
-    throw new Error(
-      `Failed to delete chat: ${error.message}`,
-    );
-  }
+  await query(CHAT_SQL, "delete", [chatId, userId]);
 }
