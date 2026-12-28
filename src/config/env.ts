@@ -3,19 +3,31 @@ import { config } from "dotenv";
 config({ path: ".env" });
 config({ path: ".env.local", override: true });
 
+function requireEnv(name: string): string {
+  const value = process.env[name];
+
+  if (!value || !value.trim()) {
+    throw new Error(
+      `Missing required environment variable: ${name}`,
+    );
+  }
+
+  return value;
+}
+
 export const env = {
   port: Number(process.env.PORT ?? 8080),
   frontendUrl:
     process.env.FRONTEND_URL ?? "http://localhost:3000",
 
-  databaseUrl: process.env.DATABASE_URL!,
+  databaseUrl: requireEnv("DATABASE_URL"),
 
-  supabaseUrl: process.env.SUPABASE_URL!,
-  supabaseServiceRoleKey:
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  supabaseUrl: requireEnv("SUPABASE_URL"),
+  supabaseServiceRoleKey: requireEnv(
+    "SUPABASE_SERVICE_ROLE_KEY",
+  ),
 
-  secretEncryptionKey:
-    process.env.SECRET_ENCRYPTION_KEY!,
+  secretEncryptionKey: requireEnv("SECRET_ENCRYPTION_KEY"),
 
   aiServerUrl:
     process.env.AI_SERVER_URL ?? "http://localhost:8000",

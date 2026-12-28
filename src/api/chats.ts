@@ -6,6 +6,16 @@ import {
   requireAuth,
   AuthenticatedRequest,
 } from "../middleware/auth";
+import { validateBody, validateParams } from "../middleware/validate";
+import { aiRateLimiter } from "../middleware/rateLimit";
+import {
+  addMessageBodySchema,
+  chatIdParamsSchema,
+  createChatBodySchema,
+  generateChatTitleBodySchema,
+  updateChatTitleBodySchema,
+} from "../validation/schemas";
+import { logger } from "../lib/logger";
 
 import {
   createChat,
@@ -46,7 +56,7 @@ router.get(
 
       return res.json({ chats });
     } catch (error) {
-      console.error("Failed to get chats:", error);
+      logger.error("Failed to get chats:", error);
 
       return res.status(500).json({
         error: "Failed to get chats",
@@ -58,6 +68,7 @@ router.get(
 router.post(
   "/",
   requireAuth,
+  validateBody(createChatBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -83,7 +94,7 @@ router.post(
 
       return res.status(201).json({ chat });
     } catch (error) {
-      console.error("Failed to create chat:", error);
+      logger.error("Failed to create chat:", error);
 
       return res.status(500).json({
         error: "Failed to create chat",
@@ -96,6 +107,9 @@ router.post(
 router.post(
   "/:chatId/title",
   requireAuth,
+  aiRateLimiter,
+  validateParams(chatIdParamsSchema),
+  validateBody(generateChatTitleBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -153,7 +167,7 @@ router.post(
         chat: updatedChat,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to generate chat title:",
         error,
       );
@@ -172,6 +186,8 @@ router.post(
 router.patch(
   "/:chatId",
   requireAuth,
+  validateParams(chatIdParamsSchema),
+  validateBody(updateChatTitleBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -207,7 +223,7 @@ router.patch(
 
       return res.json({ chat });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to update chat title:",
         error,
       );
@@ -225,6 +241,7 @@ router.patch(
 router.delete(
   "/:chatId",
   requireAuth,
+  validateParams(chatIdParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -249,7 +266,7 @@ router.delete(
         chatId,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to delete chat:",
         error,
       );
@@ -264,6 +281,7 @@ router.delete(
 router.get(
   "/:chatId",
   requireAuth,
+  validateParams(chatIdParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -291,7 +309,7 @@ router.get(
 
       return res.json({ chat });
     } catch (error) {
-      console.error("Failed to get chat:", error);
+      logger.error("Failed to get chat:", error);
 
       return res.status(500).json({
         error: "Failed to get chat",
@@ -304,6 +322,7 @@ router.get(
 router.get(
   "/:chatId/messages",
   requireAuth,
+  validateParams(chatIdParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -337,7 +356,7 @@ router.get(
 
       return res.json({ messages });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to get messages:",
         error,
       );
@@ -352,6 +371,8 @@ router.get(
 router.post(
   "/:chatId/messages",
   requireAuth,
+  validateParams(chatIdParamsSchema),
+  validateBody(addMessageBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -408,7 +429,7 @@ router.post(
 
       return res.status(201).json({ message });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to add message:",
         error,
       );

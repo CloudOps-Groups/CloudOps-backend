@@ -6,6 +6,12 @@ import {
   requireAuth,
   AuthenticatedRequest,
 } from "../middleware/auth";
+import { validateBody, validateParams } from "../middleware/validate";
+import {
+  modelProviderParamsSchema,
+  saveModelTokenBodySchema,
+} from "../validation/schemas";
+import { logger } from "../lib/logger";
 
 import { saveModelToken } from "../services/modelTokenService";
 import { invalidateCachedCredential } from "../services/credentialCache";
@@ -66,7 +72,7 @@ router.get(
         })),
       );
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to get configured models:",
         error,
       );
@@ -81,6 +87,8 @@ router.get(
 router.post(
   "/:provider",
   requireAuth,
+  validateParams(modelProviderParamsSchema),
+  validateBody(saveModelTokenBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -134,7 +142,7 @@ router.post(
         isConfigured: result.is_configured,
       });
     } catch (error) {
-      console.error("Failed to save model token:", error);
+      logger.error("Failed to save model token:", error);
 
       return res.status(500).json({
         error: "Failed to save model token",
@@ -146,6 +154,7 @@ router.post(
 router.delete(
   "/:provider",
   requireAuth,
+  validateParams(modelProviderParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -176,7 +185,7 @@ router.delete(
         provider,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to delete model token:",
         error,
       );

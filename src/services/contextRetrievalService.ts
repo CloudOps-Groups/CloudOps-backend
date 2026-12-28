@@ -9,6 +9,7 @@ import {
 import {
   getModelToken,
 } from "./modelTokenService";
+import { logger } from "../lib/logger";
 
 export async function retrieveContext(
   userId: string,
@@ -19,13 +20,14 @@ export async function retrieveContext(
   const geminiApiKey = await getModelToken(userId, "gemini");
 
   if (!geminiApiKey) {
-    console.log("CONTEXT: No Gemini API key");
+    logger.warn("Context retrieval skipped: no Gemini API key configured", {
+      userId,
+      chatId,
+    });
     return [];
   }
 
   const embedding = await generateContextEmbedding(query, geminiApiKey);
-
-  console.log("CONTEXT: Embedding generated:", embedding.length);
 
   const results = await searchContext(
     userId,
@@ -34,7 +36,12 @@ export async function retrieveContext(
     limit,
   );
 
-  console.log("CONTEXT: Retrieved results:", results);
+  logger.info("Context retrieved", {
+    userId,
+    chatId,
+    embeddingLength: embedding.length,
+    resultCount: results.length,
+  });
 
   return results;
 }

@@ -13,6 +13,7 @@ import {
 import {
   retrieveContext,
 } from "./contextRetrievalService";
+import { logger } from "../lib/logger";
 
 
 async function getProviderCredential(
@@ -91,14 +92,20 @@ export async function sendAIChat(
   const toolCredentials =
     await getToolCredentials(userId);
 
-  console.log("AI CHAT chatId:", chatId);
-  console.log("AI CHAT message:", message);
-
   const context = chatId
     ? await retrieveContext(userId, chatId, message)
     : [];
 
-  console.log("AI CHAT context count:", context.length);
+  logger.info("AI chat request", {
+    userId,
+    chatId: chatId ?? null,
+    provider: selectedProvider,
+    model: model ?? null,
+    messageLength: message.length,
+    contextCount: context.length,
+    toolCount: Array.isArray(tools) ? tools.length : 0,
+    connectedToolCount: Object.keys(toolCredentials).length,
+  });
 
   return sendToAIServer({
     userId,

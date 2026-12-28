@@ -6,6 +6,12 @@ import {
   requireAuth,
   AuthenticatedRequest,
 } from "../middleware/auth";
+import { validateBody, validateParams } from "../middleware/validate";
+import {
+  saveToolSecretBodySchema,
+  toolSecretParamsSchema,
+} from "../validation/schemas";
+import { logger } from "../lib/logger";
 
 import {
   saveToolSecret,
@@ -40,7 +46,7 @@ router.get(
         })),
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to get configured tools:",
         error,
       );
@@ -55,6 +61,8 @@ router.get(
 router.post(
   "/:toolId",
   requireAuth,
+  validateParams(toolSecretParamsSchema),
+  validateBody(saveToolSecretBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -94,7 +102,7 @@ router.post(
         isConfigured: result.is_configured,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to save tool secret:",
         error,
       );
@@ -109,6 +117,7 @@ router.post(
 router.delete(
   "/:toolId",
   requireAuth,
+  validateParams(toolSecretParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -136,7 +145,7 @@ router.delete(
         toolId,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to delete tool secret:",
         error,
       );

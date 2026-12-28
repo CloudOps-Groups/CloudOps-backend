@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 
 import { env } from "./env";
+import { logger } from "../lib/logger";
 
 export type SqlParams = postgres.ParameterOrJSON<never>[];
 
@@ -54,7 +55,7 @@ export async function getSql(): Promise<PostgresClient> {
 export async function connectDatabase(): Promise<void> {
   const sql = await getSql();
   await sql`select 1`;
-  console.log("Postgres connection verified");
+  logger.info("Postgres connection verified");
 }
 
 /** Look up a parameterized SQL statement by key from a module's Map. */

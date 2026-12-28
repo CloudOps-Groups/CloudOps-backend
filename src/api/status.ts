@@ -2,6 +2,7 @@ import { Router } from "express";
 
 import { query } from "../config/db";
 import { HEALTH_CHECK_SQL } from "../sql/healthChecks";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
@@ -127,7 +128,7 @@ router.get("/", async (_req, res) => {
 
     return res.json(buildStatusResponse(rows));
   } catch (error) {
-    console.error("Failed to get service status:", error);
+    logger.error("Failed to get service status:", error);
 
     return res.status(500).json({
       error: "Failed to get service status",

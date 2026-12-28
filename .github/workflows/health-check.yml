@@ -28,4 +28,9 @@ jobs:
       - name: Record health checks
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # Required by src/config/env.ts at import time; the health-check
+          # script only uses DATABASE_URL.
+          SUPABASE_URL: https://placeholder.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: placeholder
+          SECRET_ENCRYPTION_KEY: placeholder
         run: npx tsx scripts/check-health.ts
