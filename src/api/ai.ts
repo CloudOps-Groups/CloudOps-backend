@@ -1,5 +1,9 @@
 import { Router } from "express";
 import { requireAuth, AuthenticatedRequest } from "../middleware/auth";
+import { validateBody } from "../middleware/validate";
+import { aiRateLimiter } from "../middleware/rateLimit";
+import { aiChatBodySchema } from "../validation/schemas";
+import { logger } from "../lib/logger";
 import { sendAIChat } from "../services/aiChatService";
 import { AIProviderError } from "../services/aiServerService";
 
@@ -8,15 +12,11 @@ const router = Router();
 router.post(
   "/chat",
   requireAuth,
+  aiRateLimiter,
+  validateBody(aiChatBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const { message, chatId, provider, model, tools } = req.body;
-
-      if (!message || typeof message !== "string") {
-        return res.status(400).json({
-          error: "Message is required",
-        });
-      }
 
       const result = await sendAIChat(
         req.userId!,
@@ -30,7 +30,7 @@ router.post(
       return res.json(result);
     } 
     catch (error) {
-      console.error("AI chat error:", error);
+      logger.error("AI chat error:", error);
 
       if (error instanceof AIProviderError) {
         return res.status(error.status).json({

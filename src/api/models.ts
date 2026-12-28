@@ -3,6 +3,9 @@ import {
   requireAuth,
   AuthenticatedRequest,
 } from "../middleware/auth";
+import { validateParams } from "../middleware/validate";
+import { modelProviderParamsSchema } from "../validation/schemas";
+import { logger } from "../lib/logger";
 import { getAvailableModels } from "../services/modelService";
 import { AIProviderError} from "../services/aiServerService";
 import { getAIProviders } from "../services/providerService";
@@ -15,7 +18,7 @@ router.get("/", requireAuth, async (_req, res) => {
 
     return res.json(result);
   } catch (error) {
-    console.error("Provider discovery error:", error);
+    logger.error("Provider discovery error:", error);
 
     return res.status(502).json({
       error:
@@ -29,6 +32,7 @@ router.get("/", requireAuth, async (_req, res) => {
 router.get(
   "/:provider",
   requireAuth,
+  validateParams(modelProviderParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const provider = req.params.provider;
@@ -47,7 +51,7 @@ router.get(
       return res.json(result);
     } 
     catch (error) {
-      console.error("Model discovery error:", error);
+      logger.error("Model discovery error:", error);
 
       if (error instanceof AIProviderError) {
         return res.status(error.status).json({

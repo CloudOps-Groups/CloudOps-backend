@@ -4,6 +4,13 @@ import {
   requireAuth,
   AuthenticatedRequest,
 } from "../middleware/auth";
+import { validateBody, validateParams } from "../middleware/validate";
+import {
+  connectToolBodySchema,
+  toolProviderParamsSchema,
+  updateToolBodySchema,
+} from "../validation/schemas";
+import { logger } from "../lib/logger";
 
 import { query } from "../config/db";
 import { TOOL_INTEGRATION_SQL } from "../sql/toolIntegrations";
@@ -114,7 +121,7 @@ router.get(
         integrations: result,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to get tool integrations:",
         error,
       );
@@ -166,7 +173,7 @@ router.get(
         ),
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to get tool connections:",
         error,
       );
@@ -189,6 +196,8 @@ router.get(
 router.post(
   "/:providerId/connect",
   requireAuth,
+  validateParams(toolProviderParamsSchema),
+  validateBody(connectToolBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -268,7 +277,7 @@ router.post(
         },
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to connect tool:",
         error,
       );
@@ -289,6 +298,8 @@ router.post(
 router.put(
   "/:providerId/connect",
   requireAuth,
+  validateParams(toolProviderParamsSchema),
+  validateBody(updateToolBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -359,7 +370,7 @@ router.put(
         },
       });
     } catch (error) {
-      console.error("Failed to update tool credentials:", error);
+      logger.error("Failed to update tool credentials:", error);
 
       return res.status(500).json({
         error: "Failed to update tool credentials",
@@ -376,6 +387,7 @@ router.put(
 router.delete(
   "/:providerId/connect",
   requireAuth,
+  validateParams(toolProviderParamsSchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
@@ -416,7 +428,7 @@ router.delete(
         providerId,
       });
     } catch (error) {
-      console.error(
+      logger.error(
         "Failed to disconnect tool:",
         error,
       );
