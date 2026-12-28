@@ -6,6 +6,7 @@ import {
 import type { Request, Response } from "express";
 
 import type { AuthenticatedRequest } from "./auth";
+import { getRequestId } from "../types/http";
 
 interface LimiterOptions {
   windowMs: number;
@@ -30,7 +31,7 @@ export function createRateLimiter(
     handler: (req: Request, res: Response) => {
       res.status(429).json({
         error: options.message,
-        requestId: req.id,
+        requestId: getRequestId(req),
       });
     },
   });

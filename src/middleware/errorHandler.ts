@@ -7,6 +7,7 @@ import type {
 import { ZodError } from "zod";
 
 import { logger } from "../lib/logger";
+import { getRequestId } from "../types/http";
 
 export interface ValidationIssue {
   path: string;
@@ -54,7 +55,7 @@ export const notFoundHandler: RequestHandler = (
 ) => {
   res.status(404).json({
     error: "Not found",
-    requestId: req.id,
+    requestId: getRequestId(req),
   });
 };
 
@@ -72,6 +73,8 @@ export const errorHandler: ErrorRequestHandler = (
   res,
   next,
 ) => {
+  const requestId = getRequestId(req);
+
   if (res.headersSent) {
     next(error);
     return;
@@ -81,7 +84,7 @@ export const errorHandler: ErrorRequestHandler = (
     res.status(400).json({
       error: firstZodMessage(error),
       details: formatZodIssues(error),
-      requestId: req.id,
+      requestId,
     });
     return;
   }
@@ -96,13 +99,13 @@ export const errorHandler: ErrorRequestHandler = (
   if (status >= 400 && status < 500) {
     res.status(status).json({
       error: clientErrorMessage(error as HttpLikeError),
-      requestId: req.id,
+      requestId,
     });
     return;
   }
 
   logger.error("Unhandled request error", {
-    requestId: req.id,
+    requestId,
     method: req.method,
     path: req.originalUrl.split("?")[0],
     error,
@@ -110,6 +113,6 @@ export const errorHandler: ErrorRequestHandler = (
 
   res.status(500).json({
     error: "Internal server error",
-    requestId: req.id,
+    requestId,
   });
 };

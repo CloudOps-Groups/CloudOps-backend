@@ -21,6 +21,7 @@ import {
 } from "./middleware/rateLimit";
 
 import { checkReadiness } from "./services/readiness";
+import { getRequestId } from "./types/http";
 
 import authRouter from "./api/auth";
 import modelsRouter from "./api/models";
@@ -81,11 +82,12 @@ app.get("/health", async (_req, res) => {
 
 /** Readiness probe: database + AI server are reachable. */
 app.get("/ready", async (req, res) => {
+  const requestId = getRequestId(req);
   const result = await checkReadiness();
 
   if (!result.ok) {
     logger.warn("Readiness check failed", {
-      requestId: req.id,
+      requestId,
       checks: result.checks,
     });
   }
@@ -93,7 +95,7 @@ app.get("/ready", async (req, res) => {
   return res.status(result.ok ? 200 : 503).json({
     status: result.ok ? "ok" : "error",
     checks: result.checks,
-    requestId: req.id,
+    requestId,
   });
 });
 

@@ -6,6 +6,7 @@ import type {
 } from "express";
 
 import { logger } from "../lib/logger";
+import { getRequestId, setRequestId } from "../types/http";
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
@@ -21,12 +22,13 @@ export function requestIdMiddleware(
   const incoming = req.headers["x-request-id"];
   const candidate = Array.isArray(incoming) ? incoming[0] : incoming;
 
-  req.id =
+  const requestId =
     candidate && REQUEST_ID_PATTERN.test(candidate)
       ? candidate
       : randomUUID();
 
-  res.setHeader("X-Request-Id", req.id);
+  setRequestId(req, requestId);
+  res.setHeader("X-Request-Id", requestId);
   next();
 }
 
@@ -47,7 +49,7 @@ export function requestLogger(
       Number(process.hrtime.bigint() - startedAt) / 1e6;
 
     const meta = {
-      requestId: req.id,
+      requestId: getRequestId(req),
       method: req.method,
       path: req.originalUrl.split("?")[0],
       status: res.statusCode,
