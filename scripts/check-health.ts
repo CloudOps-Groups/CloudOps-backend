@@ -1,12 +1,12 @@
 import { closeDatabase, query } from "../src/config/db";
 import { HEALTH_CHECK_SQL } from "../src/sql/healthChecks";
 
-interface HealthTarget {
+export interface HealthTarget {
   service: string;
   url: string;
 }
 
-interface HealthCheckRow {
+export interface HealthCheckRow {
   service: string;
   status: string;
   http_status: number;
@@ -35,7 +35,9 @@ const targets: HealthTarget[] = [
   },
 ];
 
-async function checkTarget(target: HealthTarget): Promise<HealthCheckRow> {
+export async function checkTarget(
+  target: HealthTarget,
+): Promise<HealthCheckRow> {
   const startedAt = performance.now();
   const checkedAt = new Date().toISOString();
 
@@ -88,11 +90,13 @@ async function main() {
   );
 }
 
-main()
-  .catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await closeDatabase();
-  });
+if (require.main === module) {
+  main()
+    .catch((error) => {
+      console.error(error);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await closeDatabase();
+    });
+}

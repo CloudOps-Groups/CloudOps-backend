@@ -6,6 +6,7 @@ on:
   pull_request:
 
 env:
+  DATABASE_URL: postgresql://user:password@localhost:5432/cloudops_test
   SUPABASE_URL: https://placeholder.supabase.co
   SUPABASE_SERVICE_ROLE_KEY: placeholder
   SECRET_ENCRYPTION_KEY: placeholder
