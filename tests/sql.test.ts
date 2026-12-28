@@ -5,6 +5,7 @@ import { CHAT_SQL } from "../src/sql/chats";
 import { CONTEXT_CHUNK_SQL } from "../src/sql/contextChunks";
 import { HEALTH_SQL } from "../src/sql/health";
 import { HEALTH_CHECK_SQL } from "../src/sql/healthChecks";
+import { MIGRATION_SQL } from "../src/sql/migrations";
 import { MESSAGE_SQL } from "../src/sql/messages";
 import { MODEL_TOKEN_SQL } from "../src/sql/modelTokens";
 import { TOOL_CONNECTION_SQL } from "../src/sql/toolConnections";
@@ -21,6 +22,7 @@ const maps = {
   TOOL_INTEGRATION_SQL,
   CONTEXT_CHUNK_SQL,
   HEALTH_CHECK_SQL,
+  MIGRATION_SQL,
 } as const;
 
 const expectedKeys: Record<keyof typeof maps, string[]> = {
@@ -50,6 +52,13 @@ const expectedKeys: Record<keyof typeof maps, string[]> = {
   ],
   CONTEXT_CHUNK_SQL: ["saveChunk", "search"],
   HEALTH_CHECK_SQL: ["listRecent", "insert"],
+  MIGRATION_SQL: [
+    "advisoryLock",
+    "ensureMigrationsTable",
+    "enableMigrationsRls",
+    "listApplied",
+    "insertApplied",
+  ],
 };
 
 describe("SQL query maps", () => {
