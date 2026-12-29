@@ -19,6 +19,23 @@ export interface AIChatRequest {
   }>;
 }
 
+export interface RCARequest {
+  userId: string;
+  symptom: string;
+  service?: string;
+  startedAt?: string;
+  lookbackMinutes?: number;
+  provider?: string;
+  model?: string;
+  apiKey?: string;
+  ollamaBaseUrl?: string;
+  toolCredentials?: Record<string, Record<string, unknown>>;
+  context?: Array<{
+    content: string;
+    similarity: number;
+  }>;
+}
+
 export interface AIChatResponse {
   response: string;
 }
@@ -46,32 +63,21 @@ export class AIProviderError extends Error {
 
 function createAbortError(): Error {
   const error = new Error("The operation was aborted");
-
   error.name = "AbortError";
-
   return error;
 }
 
-/**
- * Open a streaming AI chat request and resolve once upstream response
- * headers arrive. Non-2xx responses are collected and rejected as
- * AIProviderError so the caller can still return a JSON error.
- */
-export function openAIChatStream(
-  request: AIChatRequest,
+function openUpstreamStream(
+  path: string,
+  request: Record<string, unknown>,
   options: AIStreamOptions = {},
 ): Promise<AIStreamResponse> {
   return new Promise((resolve, reject) => {
     const baseUrl = (
       options.baseUrl ?? env.aiServerUrl
     ).replace(/\/+$/, "");
-    const url = new URL(`${baseUrl}/api/chat/stream`);
-    const data = JSON.stringify({
-      ...request,
-      api_key: request.apiKey,
-      ollama_base_url: request.ollamaBaseUrl,
-      tool_credentials: request.toolCredentials,
-    });
+    const url = new URL(`${baseUrl}${path}`);
+    const data = JSON.stringify(request);
     const isHttps = url.protocol === "https:";
     const transport = isHttps ? https : http;
     let settled = false;
@@ -80,7 +86,6 @@ export function openAIChatStream(
       if (settled) {
         return;
       }
-
       settled = true;
       reject(error);
     };
@@ -102,18 +107,14 @@ export function openAIChatStream(
 
         if (status < 200 || status >= 300) {
           let responseData = "";
-
           response.setEncoding("utf8");
           response.on("data", (chunk) => {
             responseData += chunk;
           });
           response.on("end", () => {
             let parsed: any = null;
-
             try {
-              parsed = responseData
-                ? JSON.parse(responseData)
-                : null;
+              parsed = responseData ? JSON.parse(responseData) : null;
             } catch {
               parsed = null;
             }
@@ -139,8 +140,7 @@ export function openAIChatStream(
         settled = true;
         resolve({
           statusCode: status,
-          contentType:
-            response.headers["content-type"] ?? null,
+          contentType: response.headers["content-type"] ?? null,
           stream: response,
         });
       },
@@ -158,10 +158,7 @@ export function openAIChatStream(
         upstreamRequest.destroy();
         return;
       }
-
-      options.signal.addEventListener("abort", abort, {
-        once: true,
-      });
+      options.signal.addEventListener("abort", abort, { once: true });
     }
 
     upstreamRequest.on("close", () => {
@@ -170,9 +167,7 @@ export function openAIChatStream(
 
     upstreamRequest.setTimeout(AI_REQUEST_TIMEOUT_MS, () => {
       upstreamRequest.destroy(
-        new Error(
-          "AI server request timed out after 45 minutes",
-        ),
+        new Error("AI server request timed out after 45 minutes"),
       );
     });
 
@@ -181,26 +176,53 @@ export function openAIChatStream(
   });
 }
 
+export function openAIChatStream(
+  request: AIChatRequest,
+  options: AIStreamOptions = {},
+): Promise<AIStreamResponse> {
+  return openUpstreamStream(
+    "/api/chat/stream",
+    {
+      ...request,
+      api_key: request.apiKey,
+      ollama_base_url: request.ollamaBaseUrl,
+      tool_credentials: request.toolCredentials,
+    },
+    options,
+  );
+}
+
+export function openRCAStream(
+  request: RCARequest,
+  options: AIStreamOptions = {},
+): Promise<AIStreamResponse> {
+  return openUpstreamStream(
+    "/api/rca/stream",
+    {
+      ...request,
+      api_key: request.apiKey,
+      ollama_base_url: request.ollamaBaseUrl,
+      tool_credentials: request.toolCredentials,
+    },
+    options,
+  );
+}
+
 function postJson<T>(
   urlString: string,
   payload: unknown,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const url = new URL(urlString);
-
     const data = JSON.stringify(payload);
-
     const isHttps = url.protocol === "https:";
     const transport = isHttps ? https : http;
 
     const request = transport.request(
       {
         hostname: url.hostname,
-        port:
-          url.port ||
-          (isHttps ? 443 : 80),
-        path:
-          `${url.pathname}${url.search}`,
+        port: url.port || (isHttps ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -209,26 +231,19 @@ function postJson<T>(
       },
       (response) => {
         let responseData = "";
-
         response.setEncoding("utf8");
-
         response.on("data", (chunk) => {
           responseData += chunk;
         });
-
         response.on("end", () => {
           let parsed: any = null;
-
           try {
-            parsed = responseData
-              ? JSON.parse(responseData)
-              : null;
+            parsed = responseData ? JSON.parse(responseData) : null;
           } catch {
             parsed = null;
           }
 
-          const status =
-            response.statusCode ?? 500;
+          const status = response.statusCode ?? 500;
 
           if (status < 200 || status >= 300) {
             reject(
@@ -239,7 +254,6 @@ function postJson<T>(
                 status,
               ),
             );
-
             return;
           }
 
@@ -248,23 +262,11 @@ function postJson<T>(
       },
     );
 
-    /**
-     * Allow the AI server up to 45 minutes
-     * to respond.
-     *
-     * This is a real Node HTTP request timeout,
-     * not fetch's AbortSignal timeout.
-     */
-    request.setTimeout(
-      AI_REQUEST_TIMEOUT_MS,
-      () => {
-        request.destroy(
-          new Error(
-            "AI server request timed out after 45 minutes",
-          ),
-        );
-      },
-    );
+    request.setTimeout(AI_REQUEST_TIMEOUT_MS, () => {
+      request.destroy(
+        new Error("AI server request timed out after 45 minutes"),
+      );
+    });
 
     request.on("error", (error) => {
       reject(error);
@@ -284,8 +286,7 @@ export async function sendToAIServer(
       ...request,
       api_key: request.apiKey,
       ollama_base_url: request.ollamaBaseUrl,
-      tool_credentials:
-        request.toolCredentials,
+      tool_credentials: request.toolCredentials,
     },
   );
 }

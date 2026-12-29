@@ -10,6 +10,7 @@ import {
   generateChatTitle,
   sendToAIServer,
   type AIChatRequest,
+  type RCARequest,
 } from "./aiServerService";
 import {
   retrieveContext,
@@ -169,4 +170,51 @@ export async function generateAIChatTitle(
       ? credential ?? undefined
       : undefined,
   });
+}
+
+export async function prepareRCARequest(
+  userId: string,
+  symptom: string,
+  provider?: string,
+  model?: string,
+  chatId?: string,
+  service?: string,
+  startedAt?: string,
+  lookbackMinutes?: number,
+): Promise<RCARequest> {
+  const selectedProvider = provider ?? "ollama";
+
+  const [credential, toolCredentials, context] = await Promise.all([
+    getProviderCredential(userId, selectedProvider),
+    getToolCredentials(userId),
+    chatId
+      ? retrieveContext(userId, chatId, symptom)
+      : Promise.resolve([]),
+  ]);
+
+  logger.info("RCA request", {
+    userId,
+    chatId: chatId ?? null,
+    provider: selectedProvider,
+    model: model ?? null,
+    service: service ?? null,
+    lookbackMinutes: lookbackMinutes ?? 60,
+    symptomLength: symptom.length,
+    contextCount: context.length,
+    connectedToolCount: Object.keys(toolCredentials).length,
+  });
+
+  return {
+    userId,
+    symptom,
+    service,
+    startedAt,
+    lookbackMinutes,
+    provider: selectedProvider,
+    model,
+    apiKey: selectedProvider === "ollama" ? undefined : credential ?? undefined,
+    ollamaBaseUrl: selectedProvider === "ollama" ? credential ?? undefined : undefined,
+    toolCredentials,
+    context,
+  };
 }
