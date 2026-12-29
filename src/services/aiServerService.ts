@@ -23,6 +23,17 @@ export interface AIChatResponse {
   response: string;
 }
 
+export interface AIStreamResponse {
+  statusCode: number;
+  contentType: string | null;
+  stream: http.IncomingMessage;
+}
+
+export interface AIStreamOptions {
+  signal?: AbortSignal;
+  baseUrl?: string;
+}
+
 export class AIProviderError extends Error {
   status: number;
 
@@ -31,6 +42,143 @@ export class AIProviderError extends Error {
     this.name = "AIProviderError";
     this.status = status;
   }
+}
+
+function createAbortError(): Error {
+  const error = new Error("The operation was aborted");
+
+  error.name = "AbortError";
+
+  return error;
+}
+
+/**
+ * Open a streaming AI chat request and resolve once upstream response
+ * headers arrive. Non-2xx responses are collected and rejected as
+ * AIProviderError so the caller can still return a JSON error.
+ */
+export function openAIChatStream(
+  request: AIChatRequest,
+  options: AIStreamOptions = {},
+): Promise<AIStreamResponse> {
+  return new Promise((resolve, reject) => {
+    const baseUrl = (
+      options.baseUrl ?? env.aiServerUrl
+    ).replace(/\/+$/, "");
+    const url = new URL(`${baseUrl}/api/chat/stream`);
+    const data = JSON.stringify({
+      ...request,
+      api_key: request.apiKey,
+      ollama_base_url: request.ollamaBaseUrl,
+      tool_credentials: request.toolCredentials,
+    });
+    const isHttps = url.protocol === "https:";
+    const transport = isHttps ? https : http;
+    let settled = false;
+
+    const fail = (error: Error) => {
+      if (settled) {
+        return;
+      }
+
+      settled = true;
+      reject(error);
+    };
+
+    const upstreamRequest = transport.request(
+      {
+        hostname: url.hostname,
+        port: url.port || (isHttps ? 443 : 80),
+        path: `${url.pathname}${url.search}`,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
+          "Content-Length": Buffer.byteLength(data),
+        },
+      },
+      (response) => {
+        const status = response.statusCode ?? 500;
+
+        if (status < 200 || status >= 300) {
+          let responseData = "";
+
+          response.setEncoding("utf8");
+          response.on("data", (chunk) => {
+            responseData += chunk;
+          });
+          response.on("end", () => {
+            let parsed: any = null;
+
+            try {
+              parsed = responseData
+                ? JSON.parse(responseData)
+                : null;
+            } catch {
+              parsed = null;
+            }
+
+            fail(
+              new AIProviderError(
+                parsed?.detail ||
+                  parsed?.error ||
+                  `AI server returned status ${status}`,
+                status,
+              ),
+            );
+          });
+          response.on("error", (error) => fail(error));
+          return;
+        }
+
+        if (settled) {
+          response.destroy();
+          return;
+        }
+
+        settled = true;
+        resolve({
+          statusCode: status,
+          contentType:
+            response.headers["content-type"] ?? null,
+          stream: response,
+        });
+      },
+    );
+
+    const abort = () => {
+      upstreamRequest.destroy(createAbortError());
+    };
+
+    upstreamRequest.on("error", (error) => fail(error));
+
+    if (options.signal) {
+      if (options.signal.aborted) {
+        fail(createAbortError());
+        upstreamRequest.destroy();
+        return;
+      }
+
+      options.signal.addEventListener("abort", abort, {
+        once: true,
+      });
+    }
+
+    upstreamRequest.on("close", () => {
+      options.signal?.removeEventListener("abort", abort);
+    });
+
+    upstreamRequest.setTimeout(AI_REQUEST_TIMEOUT_MS, () => {
+      upstreamRequest.destroy(
+        new Error(
+          "AI server request timed out after 45 minutes",
+        ),
+      );
+    });
+
+    upstreamRequest.write(data);
+    upstreamRequest.end();
+  });
 }
 
 function postJson<T>(

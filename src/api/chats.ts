@@ -16,6 +16,7 @@ import {
   updateChatTitleBodySchema,
 } from "../validation/schemas";
 import { logger } from "../lib/logger";
+import { getRequestId } from "../types/http";
 
 import {
   createChat,
@@ -420,12 +421,21 @@ router.post(
         content,
       );
 
-      await createMessageContext(
-        userId,
-        chatId,
-        message.id,
-        content,
-      );
+      try {
+        await createMessageContext(
+          userId,
+          chatId,
+          message.id,
+          content,
+        );
+      } catch (contextError) {
+        // Embedding is optional context index enrichment; never
+        // fail the saved message when it is unavailable.
+        logger.warn("Message context embedding skipped:", {
+          requestId: getRequestId(req),
+          error: contextError,
+        });
+      }
 
       return res.status(201).json({ message });
     } catch (error) {

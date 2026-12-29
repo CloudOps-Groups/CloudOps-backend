@@ -154,14 +154,14 @@ src/services/messageService.ts :: addMessage(chatId, role, content)
   |  INSERT into Supabase `messages`
   v
 src/services/contextEmbeddingOrchestrator.ts :: createMessageContext()
-  |  1. Fetch user's Gemini key (throws error if missing!)
+  |  1. Fetch user's Gemini key (failure is logged and skipped)
   |  2. POST ${AI_SERVER_URL}/api/context/embed (60s timeout)
   |  3. UPSERT into Supabase `context_chunks` (chunk_index = 0)
   v
 201 Created { message }
 ```
 
-> **Note:** Saving a message synchronously embeds it with Gemini. If a user has **no Gemini API key configured**, `POST /api/chats/:chatId/messages` returns `500` even though the row was already inserted into `messages`.
+> **Note:** Saving a message also indexes it with Gemini embeddings. If embedding fails (for example, no Gemini API key is configured), the failure is logged as a warning and the endpoint still returns `201` with the saved message; that message simply has no context embedding.
 
 #### Provider Token & Model Discovery Lifecycle
 
@@ -274,7 +274,7 @@ CloudOps-backend/
 
 Every router below requires `requireAuth` on all endpoints.
 
-- **[`src/api/ai.ts`](src/api/ai.ts)** (`/api`): `POST /api/chat` validates `message`, delegates to `sendAIChat()`, relays `AIProviderError.status`, and returns `502` (`"AI server unavailable"`) for other errors.
+- **[`src/api/ai.ts`](src/api/ai.ts)** (`/api`): `POST /api/chat` validates `message`, delegates to `sendAIChat()`, relays `AIProviderError.status`, and returns `502` (`"AI server unavailable"`) for other errors. `POST /api/chat/stream` shares the same auth, rate limit, validation, and error mapping, but pipes the AI server's SSE response and aborts the upstream request when the client disconnects.
 - **[`src/api/auth.ts`](src/api/auth.ts)** (`/api/auth`): `GET /api/auth/me` returns `{ id: req.userId }`.
 - **[`src/api/chats.ts`](src/api/chats.ts)** (`/api/chats`): Manages chat CRUD, AI title generation (`POST /:chatId/title`), and message listing/creation (`/:chatId/messages`). Message routes confirm the chat belongs to `req.userId`. `POST /:chatId/messages` checks `role` and `content` are non-empty strings (without restricting `role` to an enum) and synchronously calls `createMessageContext()`.
 - **[`src/api/models.ts`](src/api/models.ts)** (`/api/models`): Proxies provider metadata (`GET /`) and returns cached or live models (`GET /:provider`).
@@ -303,7 +303,7 @@ Every router below requires `requireAuth` on all endpoints.
 - **[`src/services/chatService.ts`](src/services/chatService.ts)** & **[`src/services/messageService.ts`](src/services/messageService.ts)**: Supabase CRUD helpers for `chats` (`updated_at DESC`) and `messages` (`created_at ASC`).
 - **[`src/services/contextEmbeddingService.ts`](src/services/contextEmbeddingService.ts)**: Calls `POST ${env.aiServerUrl}/api/context/embed` via `node:http` / `node:https` with a **60-second timeout** and returns the embedding `number[]`.
 - **[`src/services/contextService.ts`](src/services/contextService.ts)**: `saveContextChunk()` upserts into `context_chunks` (`onConflict: "source_type,source_id,chunk_index"`); `searchContext()` calls Supabase RPC `match_context_chunks(query_embedding, match_user_id, match_chat_id, match_count)`.
-- **[`src/services/contextEmbeddingOrchestrator.ts`](src/services/contextEmbeddingOrchestrator.ts)**: `createMessageContext()` fetches the user's Gemini key (throws if absent), generates an embedding, and stores it with `source_type: "message"`.
+- **[`src/services/contextEmbeddingOrchestrator.ts`](src/services/contextEmbeddingOrchestrator.ts)**: `createMessageContext()` fetches the user's Gemini key (throws if absent; the message route logs and continues), generates an embedding, and stores it with `source_type: "message"`.
 - **[`src/services/contextRetrievalService.ts`](src/services/contextRetrievalService.ts)**: `retrieveContext()` fetches the user's Gemini key (returns `[]` if absent), embeds the query, and runs `searchContext(..., limit = 5)`.
 
 ---
@@ -338,8 +338,9 @@ All endpoints except `GET /health` require `Authorization: Bearer <supabase-jwt>
 | `DELETE /api/chats/:chatId` | — | `200 { success: true, chatId }` | Deletes chat owned by user |
 | `POST /api/chats/:chatId/title` | `{ message, provider?, model? }` | `200 { chat }` | Generates & persists chat title via AI server |
 | `GET /api/chats/:chatId/messages` | — | `200 { messages: [...] }` | Ordered by `created_at ASC` |
-| `POST /api/chats/:chatId/messages` | `{ role, content }` | `201 { message }` | Synchronously embeds with Gemini (`500` if no key) |
+| `POST /api/chats/:chatId/messages` | `{ role, content }` | `201 { message }` | Embeds with Gemini when configured; embedding failures are logged and ignored |
 | `POST /api/chat` | `{ message, chatId?, provider?, model?, tools? }` | `200 { response }` | `tools` currently ignored; 45m upstream timeout |
+| `POST /api/chat/stream` | same as `/api/chat` | `200 text/event-stream` | Streams `token`, `tool_start`, `tool_result`, `done`, `error` events from the AI server; client disconnect aborts upstream |
 
 **Example — Send a chat message:**
 
@@ -477,7 +478,7 @@ curl -H "Authorization: Bearer <supabase-jwt>" http://localhost:8080/api/auth/me
 | `GET /health` returns `500` (`supabase: false`) | Check `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and verify the `users` table exists. |
 | Saving tokens or tool credentials returns `500` | `SECRET_ENCRYPTION_KEY` is missing or does not decode to exactly 32 bytes. |
 | Existing saved keys fail to decrypt | `SECRET_ENCRYPTION_KEY` changed—restore the original key or ask users to re-save credentials. |
-| `POST /api/chats/:chatId/messages` returns `500` | User has no **Gemini** API key saved (required synchronously by `createMessageContext()`). |
+| `POST /api/chats/:chatId/messages` succeeds without context | User has no **Gemini** API key saved; `createMessageContext()` failure is logged as a warning. |
 | `POST /api/model-tokens/ollama` returns `400` | Ollama requires a public `https://` hostname only (no `localhost`, IP addresses, paths, query strings, credentials, or custom ports). |
 | `POST /api/chat` returns `502` | Either `CloudOps-ai-server` is unreachable/failed, or the selected provider has no saved API key. Check backend stdout logs. |
 | Old model list or credentials still used | Updating/deleting a token clears cache automatically; otherwise entries expire after 15 minutes (or on server restart). |
