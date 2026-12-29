@@ -154,7 +154,7 @@ src/services/messageService.ts :: addMessage(chatId, role, content)
   |  INSERT into Supabase `messages`
   v
 src/services/contextEmbeddingOrchestrator.ts :: createMessageContext()
-  |  1. Fetch user's Gemini key (throws error if missing!)
+  |  1. Fetch user's Gemini key (failure is logged and skipped)
   |  2. POST ${AI_SERVER_URL}/api/context/embed (60s timeout)
   |  3. UPSERT into Supabase `context_chunks` (chunk_index = 0)
   v
@@ -303,7 +303,7 @@ Every router below requires `requireAuth` on all endpoints.
 - **[`src/services/chatService.ts`](src/services/chatService.ts)** & **[`src/services/messageService.ts`](src/services/messageService.ts)**: Supabase CRUD helpers for `chats` (`updated_at DESC`) and `messages` (`created_at ASC`).
 - **[`src/services/contextEmbeddingService.ts`](src/services/contextEmbeddingService.ts)**: Calls `POST ${env.aiServerUrl}/api/context/embed` via `node:http` / `node:https` with a **60-second timeout** and returns the embedding `number[]`.
 - **[`src/services/contextService.ts`](src/services/contextService.ts)**: `saveContextChunk()` upserts into `context_chunks` (`onConflict: "source_type,source_id,chunk_index"`); `searchContext()` calls Supabase RPC `match_context_chunks(query_embedding, match_user_id, match_chat_id, match_count)`.
-- **[`src/services/contextEmbeddingOrchestrator.ts`](src/services/contextEmbeddingOrchestrator.ts)**: `createMessageContext()` fetches the user's Gemini key (throws if absent), generates an embedding, and stores it with `source_type: "message"`.
+- **[`src/services/contextEmbeddingOrchestrator.ts`](src/services/contextEmbeddingOrchestrator.ts)**: `createMessageContext()` fetches the user's Gemini key (throws if absent; the message route logs and continues), generates an embedding, and stores it with `source_type: "message"`.
 - **[`src/services/contextRetrievalService.ts`](src/services/contextRetrievalService.ts)**: `retrieveContext()` fetches the user's Gemini key (returns `[]` if absent), embeds the query, and runs `searchContext(..., limit = 5)`.
 
 ---
@@ -338,7 +338,7 @@ All endpoints except `GET /health` require `Authorization: Bearer <supabase-jwt>
 | `DELETE /api/chats/:chatId` | — | `200 { success: true, chatId }` | Deletes chat owned by user |
 | `POST /api/chats/:chatId/title` | `{ message, provider?, model? }` | `200 { chat }` | Generates & persists chat title via AI server |
 | `GET /api/chats/:chatId/messages` | — | `200 { messages: [...] }` | Ordered by `created_at ASC` |
-| `POST /api/chats/:chatId/messages` | `{ role, content }` | `201 { message }` | Synchronously embeds with Gemini (`500` if no key) |
+| `POST /api/chats/:chatId/messages` | `{ role, content }` | `201 { message }` | Embeds with Gemini when configured; embedding failures are logged and ignored |
 | `POST /api/chat` | `{ message, chatId?, provider?, model?, tools? }` | `200 { response }` | `tools` currently ignored; 45m upstream timeout |
 | `POST /api/chat/stream` | same as `/api/chat` | `200 text/event-stream` | Streams `token`, `tool_start`, `tool_result`, `done`, `error` events from the AI server; client disconnect aborts upstream |
 
