@@ -85,17 +85,17 @@ export async function prepareAIChatRequest(
 ): Promise<AIChatRequest> {
   const selectedProvider = provider ?? "ollama";
 
-  const credential = await getProviderCredential(
-    userId,
-    selectedProvider,
-  );
-
-  const toolCredentials =
-    await getToolCredentials(userId);
-
-  const context = chatId
-    ? await retrieveContext(userId, chatId, message)
-    : [];
+  const [
+    credential,
+    toolCredentials,
+    context,
+  ] = await Promise.all([
+    getProviderCredential(userId, selectedProvider),
+    getToolCredentials(userId),
+    chatId
+      ? retrieveContext(userId, chatId, message)
+      : Promise.resolve([]),
+  ]);
 
   logger.info("AI chat request", {
     userId,

@@ -9,6 +9,10 @@ import {
 import {
   getModelToken,
 } from "./modelTokenService";
+import {
+  getCachedCredential,
+  setCachedCredential,
+} from "./credentialCache";
 import { logger } from "../lib/logger";
 
 export async function retrieveContext(
@@ -17,7 +21,25 @@ export async function retrieveContext(
   query: string,
   limit = 5,
 ) {
-  const geminiApiKey = await getModelToken(userId, "gemini");
+  let geminiApiKey = getCachedCredential(
+    userId,
+    "gemini",
+  );
+
+  if (!geminiApiKey) {
+    geminiApiKey = await getModelToken(
+      userId,
+      "gemini",
+    );
+
+    if (geminiApiKey) {
+      setCachedCredential(
+        userId,
+        "gemini",
+        geminiApiKey,
+      );
+    }
+  }
 
   if (!geminiApiKey) {
     logger.warn("Context retrieval skipped: no Gemini API key configured", {

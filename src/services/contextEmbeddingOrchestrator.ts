@@ -9,6 +9,10 @@ import {
 import {
   getModelToken,
 } from "./modelTokenService";
+import {
+  getCachedCredential,
+  setCachedCredential,
+} from "./credentialCache";
 
 export async function createMessageContext(
   userId: string,
@@ -16,10 +20,25 @@ export async function createMessageContext(
   messageId: string,
   content: string,
 ) {
-  const geminiApiKey = await getModelToken(
+  let geminiApiKey = getCachedCredential(
     userId,
     "gemini",
   );
+
+  if (!geminiApiKey) {
+    geminiApiKey = await getModelToken(
+      userId,
+      "gemini",
+    );
+
+    if (geminiApiKey) {
+      setCachedCredential(
+        userId,
+        "gemini",
+        geminiApiKey,
+      );
+    }
+  }
 
   if (!geminiApiKey) {
     throw new Error(
