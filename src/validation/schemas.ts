@@ -92,6 +92,21 @@ export const aiChatBodySchema = z.object({
     .nullish(),
 });
 
+export const rcaBodySchema = z.object({
+  symptom: nonBlankString("Symptom", MAX_MESSAGE_LENGTH),
+  service: z.string().trim().max(200, "Service name is too long").nullish(),
+  startedAt: z.string().trim().max(64).nullish(),
+  lookbackMinutes: z
+    .number()
+    .int()
+    .min(5)
+    .max(10080)
+    .optional(),
+  chatId: z.uuid("Invalid chat ID").nullish(),
+  provider: providerField.nullish(),
+  model: modelField.nullish(),
+});
+
 // ---------------------------------------------------------------------------
 // Model tokens
 // ---------------------------------------------------------------------------
