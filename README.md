@@ -161,7 +161,7 @@ src/services/contextEmbeddingOrchestrator.ts :: createMessageContext()
 201 Created { message }
 ```
 
-> **Note:** Saving a message synchronously embeds it with Gemini. If a user has **no Gemini API key configured**, `POST /api/chats/:chatId/messages` returns `500` even though the row was already inserted into `messages`.
+> **Note:** Saving a message also indexes it with Gemini embeddings. If embedding fails (for example, no Gemini API key is configured), the failure is logged as a warning and the endpoint still returns `201` with the saved message; that message simply has no context embedding.
 
 #### Provider Token & Model Discovery Lifecycle
 
@@ -478,7 +478,7 @@ curl -H "Authorization: Bearer <supabase-jwt>" http://localhost:8080/api/auth/me
 | `GET /health` returns `500` (`supabase: false`) | Check `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and verify the `users` table exists. |
 | Saving tokens or tool credentials returns `500` | `SECRET_ENCRYPTION_KEY` is missing or does not decode to exactly 32 bytes. |
 | Existing saved keys fail to decrypt | `SECRET_ENCRYPTION_KEY` changed—restore the original key or ask users to re-save credentials. |
-| `POST /api/chats/:chatId/messages` returns `500` | User has no **Gemini** API key saved (required synchronously by `createMessageContext()`). |
+| `POST /api/chats/:chatId/messages` succeeds without context | User has no **Gemini** API key saved; `createMessageContext()` failure is logged as a warning. |
 | `POST /api/model-tokens/ollama` returns `400` | Ollama requires a public `https://` hostname only (no `localhost`, IP addresses, paths, query strings, credentials, or custom ports). |
 | `POST /api/chat` returns `502` | Either `CloudOps-ai-server` is unreachable/failed, or the selected provider has no saved API key. Check backend stdout logs. |
 | Old model list or credentials still used | Updating/deleting a token clears cache automatically; otherwise entries expire after 15 minutes (or on server restart). |
