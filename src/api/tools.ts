@@ -48,7 +48,7 @@ import {
 import { testMCPConnection } from "../services/aiServerService";
 import { authenticatedKeyGenerator, createRateLimiter } from "../middleware/rateLimit";
 import { env } from "../config/env";
-import { cleanupExpiredOAuthStates, consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
+import { cleanupExpiredOAuthStates, clearOAuthReconnectRequired, consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
 
 const router = Router();
 
@@ -515,6 +515,7 @@ router.post(
       url.searchParams.set("code_challenge_method", "S256");
       if (scopes) url.searchParams.set("scope", scopes);
 
+      logger.info("OAuth flow started", { providerId: integration.providerId, userId });
       return res.json({ authorizationUrl: url.toString(), state });
     } catch (error) {
       logger.error("Failed to start OAuth flow:", error);
@@ -561,13 +562,15 @@ router.get(
         clientSecret,
         token,
       });
+      await clearOAuthReconnectRequired(oauthState.user_id, integration.id);
 
+      logger.info("OAuth callback success", { providerId: integration.providerId, userId: oauthState.user_id });
       const redirect = new URL(`${env.frontendUrl.replace(/\/$/, "")}/`);
       redirect.searchParams.set("oauth", "success");
       redirect.searchParams.set("provider", integration.providerId);
       return res.redirect(redirect.toString());
     } catch (error) {
-      logger.error("OAuth callback failed:", error);
+      logger.error("OAuth callback failed", { error: error instanceof Error ? error.message : String(error) });
       const redirect = new URL(`${env.frontendUrl.replace(/\/$/, "")}/`);
       redirect.searchParams.set("oauth", "error");
       return res.redirect(redirect.toString());

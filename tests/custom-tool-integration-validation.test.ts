@@ -125,4 +125,30 @@ describe("custom tool integration validation", () => {
       "custom_123e4567e89b12d3a456426614174000",
     );
   });
+
+  it("requires OAuth config fields for oauth auth type", () => {
+    assert.throws(
+      () => normalizeCustomToolIntegrationInput({
+        name: "Slack",
+        mcpUrl: "https://mcp.slack.com/mcp",
+        authType: "oauth",
+        authConfig: { clientId: "x" },
+      } as any),
+      /authorize URL is required/i,
+    );
+
+    const normalized = normalizeCustomToolIntegrationInput({
+      name: "Slack",
+      mcpUrl: "https://mcp.slack.com/mcp",
+      authType: "oauth",
+      authConfig: {
+        authorizeUrl: "https://slack.com/oauth/v2/authorize",
+        tokenUrl: "https://slack.com/api/oauth.v2.access",
+        clientId: "cid",
+        scopes: "channels:read",
+      },
+    });
+    assert.equal(normalized.authType, "oauth");
+    assert.equal((normalized.authConfig as any).clientId, "cid");
+  });
 });

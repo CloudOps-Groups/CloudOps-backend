@@ -117,6 +117,34 @@ export async function saveOAuthTokens(params: {
   return await createCustomToolConnection(params.userId, params.integration.id, credentials as any, "OAuth");
 }
 
+export async function markOAuthReconnectRequired(userId: string, integrationId: string, reason: string) {
+  await query(
+    new Map([["mark", `
+      update public.custom_tool_connections
+      set status = 'error',
+          metadata = jsonb_set(coalesce(metadata,'{}'::jsonb), '{oauthReconnectRequired}', 'true'::jsonb) || jsonb_build_object('oauthError', $3::text),
+          updated_at = now()
+      where user_id = $1 and custom_integration_id = $2
+    `]]),
+    "mark",
+    [userId, integrationId, reason],
+  ).catch(() => undefined);
+}
+
+export async function clearOAuthReconnectRequired(userId: string, integrationId: string) {
+  await query(
+    new Map([["clear", `
+      update public.custom_tool_connections
+      set status = 'connected',
+          metadata = (coalesce(metadata,'{}'::jsonb) - 'oauthReconnectRequired' - 'oauthError'),
+          updated_at = now()
+      where user_id = $1 and custom_integration_id = $2
+    `]]),
+    "clear",
+    [userId, integrationId],
+  ).catch(() => undefined);
+}
+
 export async function refreshOAuthTokenIfNeeded(params: {
   userId: string;
   integration: CustomToolIntegration;
@@ -125,7 +153,11 @@ export async function refreshOAuthTokenIfNeeded(params: {
   const expiresAt = typeof params.credentials.expires_at === "string" ? Date.parse(params.credentials.expires_at) : NaN;
   const shouldRefresh = Number.isFinite(expiresAt) ? expiresAt - Date.now() < 60_000 : false;
   const refreshToken = typeof params.credentials.refresh_token === "string" ? params.credentials.refresh_token : "";
-  if (!shouldRefresh || !refreshToken) return params.credentials;
+  if (!shouldRefresh) return params.credentials;
+  if (!refreshToken) {
+    if (shouldRefresh) await markOAuthReconnectRequired(params.userId, params.integration.id, "missing_refresh_token");
+    return params.credentials;
+  }
 
   const tokenUrl = params.integration.authConfig?.tokenUrl;
   if (!tokenUrl) return params.credentials;
@@ -145,7 +177,8 @@ export async function refreshOAuthTokenIfNeeded(params: {
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok || !data?.access_token) {
-    return params.credentials; // keep existing token; caller may fail and user can reconnect
+    await markOAuthReconnectRequired(params.userId, params.integration.id, data?.error_description || data?.error || "refresh_failed");
+    return params.credentials;
   }
 
   await saveOAuthTokens({
@@ -154,6 +187,7 @@ export async function refreshOAuthTokenIfNeeded(params: {
     clientSecret,
     token: data,
   });
+  await clearOAuthReconnectRequired(params.userId, params.integration.id);
 
   return {
     ...params.credentials,
