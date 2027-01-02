@@ -9,7 +9,6 @@ interface EmbeddingResponse {
 
 export function generateContextEmbedding(
   text: string,
-  geminiApiKey: string,
 ): Promise<number[]> {
   return new Promise((resolve, reject) => {
     const url = new URL(
@@ -18,7 +17,6 @@ export function generateContextEmbedding(
 
     const payload = JSON.stringify({
       text,
-      api_key: geminiApiKey,
     });
 
     const transport =
