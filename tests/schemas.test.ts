@@ -8,6 +8,8 @@ import {
   chatIdParamsSchema,
   connectToolBodySchema,
   createChatBodySchema,
+  createCustomToolIntegrationBodySchema,
+  customToolIntegrationParamsSchema,
   generateChatTitleBodySchema,
   modelProviderParamsSchema,
   saveModelTokenBodySchema,
@@ -303,5 +305,51 @@ describe("credential schemas", () => {
       firstError(updateToolBodySchema, { credentials: "x" }),
       "Credentials are required",
     );
+  });
+});
+
+
+describe("custom tool integration schemas", () => {
+  it("accepts a Grafana-style bearer connector", () => {
+    const parsed = createCustomToolIntegrationBodySchema.parse({
+      name: "Grafana Prod",
+      description: "Grafana MCP",
+      mcpUrl: "https://grafana.example.com/mcp",
+      authType: "bearer",
+    });
+
+    assert.equal(parsed.name, "Grafana Prod");
+    assert.equal(parsed.authType, "bearer");
+  });
+
+  it("accepts a Sentry-style custom header connector", () => {
+    const parsed = createCustomToolIntegrationBodySchema.parse({
+      name: "Sentry",
+      mcpUrl: "https://mcp.sentry.dev/mcp",
+      authType: "custom_header",
+      authConfig: {
+        headerName: "Authorization",
+        valuePrefix: "Sentry-Bearer ",
+      },
+    });
+
+    assert.deepEqual(parsed.authConfig, {
+      headerName: "Authorization",
+      valuePrefix: "Sentry-Bearer ",
+    });
+  });
+
+  it("rejects invalid auth type and invalid id param", () => {
+    const body = createCustomToolIntegrationBodySchema.safeParse({
+      name: "Bad",
+      mcpUrl: "https://example.com/mcp",
+      authType: "oauth",
+    });
+    assert.equal(body.success, false);
+
+    const params = customToolIntegrationParamsSchema.safeParse({
+      id: "not-a-uuid",
+    });
+    assert.equal(params.success, false);
   });
 });
