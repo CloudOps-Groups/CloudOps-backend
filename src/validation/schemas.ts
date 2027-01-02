@@ -157,16 +157,21 @@ const customAuthTypeSchema = z.enum(["none", "bearer", "basic", "custom_header",
   error: "Auth type must be none, bearer, basic, custom_header, or oauth",
 });
 
-const customAuthConfigSchema = z
-  .object({
-    headerName: z.string().trim().max(100).optional(),
-    valuePrefix: z.string().max(128).optional(),
-    authorizeUrl: z.string().trim().max(2000).optional(),
-    tokenUrl: z.string().trim().max(2000).optional(),
-    scopes: z.string().trim().max(1000).optional(),
-    clientId: z.string().trim().max(500).optional(),
-  })
-  .optional();
+const customAuthConfigObjectSchema = z.object({
+  headerName: z.string().trim().max(100).optional(),
+  valuePrefix: z.string().max(128).optional(),
+  authorizeUrl: z.string().trim().max(2000).optional(),
+  tokenUrl: z.string().trim().max(2000).optional(),
+  scopes: z.string().trim().max(1000).optional(),
+  clientId: z.string().trim().max(500).optional(),
+});
+
+const customAuthConfigSchema = z.preprocess((value) => {
+  if (typeof value === "string") {
+    try { return JSON.parse(value); } catch { return value; }
+  }
+  return value;
+}, customAuthConfigObjectSchema.optional());
 
 export const createCustomToolIntegrationBodySchema = z.object({
   name: nonBlankString("Connector name", 100),
