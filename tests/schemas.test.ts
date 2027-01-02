@@ -339,11 +339,28 @@ describe("custom tool integration schemas", () => {
     });
   });
 
+  it("accepts OAuth connector config", () => {
+    const parsed = createCustomToolIntegrationBodySchema.parse({
+      name: "Slack MCP",
+      mcpUrl: "https://mcp.slack.com/mcp",
+      authType: "oauth",
+      authConfig: {
+        authorizeUrl: "https://slack.com/oauth/v2/authorize",
+        tokenUrl: "https://slack.com/api/oauth.v2.access",
+        clientId: "client-id",
+        scopes: "channels:read",
+      },
+    });
+
+    assert.equal(parsed.authType, "oauth");
+    assert.equal(parsed.authConfig?.clientId, "client-id");
+  });
+
   it("rejects invalid auth type and invalid id param", () => {
     const body = createCustomToolIntegrationBodySchema.safeParse({
       name: "Bad",
       mcpUrl: "https://example.com/mcp",
-      authType: "oauth",
+      authType: "oauth2",
     });
     assert.equal(body.success, false);
 

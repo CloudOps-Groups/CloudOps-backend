@@ -37,11 +37,24 @@ interface CustomToolIntegrationRow {
   auth_type: CustomAuthType;
   auth_config: CustomAuthConfig | null;
   is_enabled: boolean;
+  last_tested_at: string | null;
+  last_test_status: string | null;
+  last_test_tool_count: number | null;
+  last_test_error: string | null;
+  last_test_tools: string[] | null;
   created_at: string;
   updated_at: string;
 }
 
-function mapRow(row: CustomToolIntegrationRow): CustomToolIntegration {
+export type CustomToolIntegrationWithTest = CustomToolIntegration & {
+  lastTestedAt: string | null;
+  lastTestStatus: string;
+  lastTestToolCount: number | null;
+  lastTestError: string | null;
+  lastTestTools: string[];
+};
+
+function mapRow(row: CustomToolIntegrationRow): CustomToolIntegrationWithTest {
   return {
     id: row.id,
     providerId: row.provider_id,
@@ -52,6 +65,11 @@ function mapRow(row: CustomToolIntegrationRow): CustomToolIntegration {
     authType: row.auth_type,
     authConfig: row.auth_config ?? {},
     isEnabled: row.is_enabled,
+    lastTestedAt: row.last_tested_at ?? null,
+    lastTestStatus: row.last_test_status ?? "untested",
+    lastTestToolCount: row.last_test_tool_count ?? null,
+    lastTestError: row.last_test_error ?? null,
+    lastTestTools: Array.isArray(row.last_test_tools) ? row.last_test_tools : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
