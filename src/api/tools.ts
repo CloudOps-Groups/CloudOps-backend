@@ -443,11 +443,27 @@ router.post(
 
       const mcpUrl = normalizeMcpUrl(req.body.mcpUrl);
       await assertSafeMcpUrl(mcpUrl);
+
+      let credentials = (req.body.credentials ?? {}) as Record<string, unknown>;
+      const hasProvidedCredentials = Object.keys(credentials).length > 0;
+
+      if (!hasProvidedCredentials && req.body.id) {
+        const existing = await getCustomToolIntegrationById(userId, req.body.id);
+        if (!existing) {
+          return res.status(404).json({ error: "Custom connector not found" });
+        }
+        const savedConnection = await getCustomToolConnectionByIntegrationId(userId, req.body.id);
+        if (!savedConnection) {
+          return res.status(400).json({ error: "No saved credentials found. Enter credentials to test." });
+        }
+        credentials = savedConnection.credentials as Record<string, unknown>;
+      }
+
       const result = await testMCPConnection({
         mcpUrl,
         authType: req.body.authType,
         authConfig: req.body.authConfig ?? {},
-        credentials: req.body.credentials ?? {},
+        credentials,
       });
 
       return res.json(result);
