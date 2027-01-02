@@ -4,11 +4,16 @@ export type CustomAuthType =
   | "none"
   | "bearer"
   | "basic"
-  | "custom_header";
+  | "custom_header"
+  | "oauth";
 
 export interface CustomAuthConfig {
   headerName?: string;
   valuePrefix?: string;
+  authorizeUrl?: string;
+  tokenUrl?: string;
+  scopes?: string;
+  clientId?: string;
 }
 
 export interface CustomToolIntegration {
@@ -141,11 +146,53 @@ const customHeaderAuthStrategy: AuthStrategy = {
   }),
 };
 
+function normalizeOptionalUrl(value: unknown, name: string): string | undefined {
+  const v = asTrimmedString(value);
+  if (!v) return undefined;
+  let parsed: URL;
+  try { parsed = new URL(v); } catch { throw new Error(`${name} must be a valid URL`); }
+  if (!["https:", "http:"].includes(parsed.protocol)) throw new Error(`${name} must use HTTP or HTTPS`);
+  if (parsed.username || parsed.password) throw new Error(`${name} must not include credentials`);
+  return parsed.toString();
+}
+
+const oauthAuthStrategy: AuthStrategy = {
+  type: "oauth",
+  normalizeConfig: (authConfig: unknown) => {
+    const raw =
+      authConfig && typeof authConfig === "object" && !Array.isArray(authConfig)
+        ? (authConfig as Record<string, unknown>)
+        : {};
+    const authorizeUrl = normalizeOptionalUrl(raw.authorizeUrl, "OAuth authorize URL");
+    const tokenUrl = normalizeOptionalUrl(raw.tokenUrl, "OAuth token URL");
+    const scopes = asTrimmedString(raw.scopes);
+    const clientId = asTrimmedString(raw.clientId);
+    return {
+      ...(authorizeUrl ? { authorizeUrl } : {}),
+      ...(tokenUrl ? { tokenUrl } : {}),
+      ...(scopes ? { scopes } : {}),
+      ...(clientId ? { clientId } : {}),
+    };
+  },
+  connectionSchema: () => ({
+    fields: [
+      {
+        key: "client_secret",
+        label: "OAuth Client Secret (optional for PKCE public apps)",
+        type: "password",
+        required: false,
+        secret: true,
+      },
+    ],
+  }),
+};
+
 const AUTH_STRATEGIES: Record<CustomAuthType, AuthStrategy> = {
   none: noneAuthStrategy,
   bearer: bearerAuthStrategy,
   basic: basicAuthStrategy,
   custom_header: customHeaderAuthStrategy,
+  oauth: oauthAuthStrategy,
 };
 
 export function getAuthStrategy(authType: CustomAuthType): AuthStrategy {

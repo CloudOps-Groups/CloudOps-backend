@@ -47,6 +47,8 @@ import {
 } from "../services/customToolConnectionService";
 import { testMCPConnection } from "../services/aiServerService";
 import { authenticatedKeyGenerator, createRateLimiter } from "../middleware/rateLimit";
+import { env } from "../config/env";
+import { consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
 
 const router = Router();
 
@@ -453,6 +455,120 @@ router.post(
       logger.error("Failed to test custom MCP connection:", error);
       const message = error instanceof Error ? error.message : "Failed to test MCP connection";
       return res.status(400).json({ error: message });
+    }
+  },
+);
+
+/**
+ * POST /api/tools/custom-integrations/:id/oauth/start
+ */
+router.post(
+  "/custom-integrations/:id/oauth/start",
+  requireAuth,
+  validateParams(customToolIntegrationParamsSchema),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.userId;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+      const { id } = req.params as { id: string };
+      const integration = await getCustomToolIntegrationById(userId, id);
+      if (!integration) return res.status(404).json({ error: "Custom connector not found" });
+      if (integration.authType !== "oauth") return res.status(400).json({ error: "Connector is not configured for OAuth" });
+
+      const authConfig = integration.authConfig || {};
+      const authorizeUrl = authConfig.authorizeUrl;
+      const tokenUrl = authConfig.tokenUrl;
+      const clientId = authConfig.clientId;
+      const scopes = authConfig.scopes;
+      if (!authorizeUrl || !tokenUrl || !clientId) {
+        return res.status(400).json({ error: "OAuth config requires authorizeUrl, tokenUrl, and clientId" });
+      }
+
+      const redirectUri = `${env.frontendUrl.replace(/\/$/, "")}/oauth/callback`;
+      const { verifier, challenge } = createPkce();
+      const state = await createOAuthState({
+        userId,
+        integrationId: id,
+        redirectUri,
+        codeVerifier: verifier,
+      });
+
+      // Optionally store client secret for exchange
+      const clientSecret = typeof req.body?.clientSecret === "string" ? req.body.clientSecret : undefined;
+      if (clientSecret) {
+        const existing = await getCustomToolConnectionByIntegrationId(userId, id);
+        if (existing) {
+          await updateCustomToolConnection(userId, id, { ...existing.credentials, client_secret: clientSecret } as any);
+        } else {
+          await createCustomToolConnection(userId, id, { client_secret: clientSecret } as any, "OAuth");
+        }
+      }
+
+      const url = new URL(authorizeUrl);
+      url.searchParams.set("response_type", "code");
+      url.searchParams.set("client_id", clientId);
+      url.searchParams.set("redirect_uri", redirectUri);
+      url.searchParams.set("state", state);
+      url.searchParams.set("code_challenge", challenge);
+      url.searchParams.set("code_challenge_method", "S256");
+      if (scopes) url.searchParams.set("scope", scopes);
+
+      return res.json({ authorizationUrl: url.toString(), state });
+    } catch (error) {
+      logger.error("Failed to start OAuth flow:", error);
+      const message = error instanceof Error ? error.message : "Failed to start OAuth flow";
+      return res.status(400).json({ error: message });
+    }
+  },
+);
+
+/**
+ * GET /api/tools/custom-integrations/oauth/callback
+ */
+router.get(
+  "/custom-integrations/oauth/callback",
+  async (req, res) => {
+    try {
+      const state = typeof req.query.state === "string" ? req.query.state : "";
+      const code = typeof req.query.code === "string" ? req.query.code : "";
+      if (!state || !code) return res.status(400).send("Missing OAuth state or code");
+
+      const oauthState = await consumeOAuthState(state);
+      if (!oauthState) return res.status(400).send("Invalid or expired OAuth state");
+
+      const integration = await getCustomToolIntegrationById(oauthState.user_id, oauthState.integration_id);
+      if (!integration) return res.status(404).send("Connector not found");
+      const authConfig = integration.authConfig || {};
+      if (!authConfig.tokenUrl) return res.status(400).send("OAuth token URL not configured");
+
+      const existing = await getCustomToolConnectionByIntegrationId(oauthState.user_id, integration.id);
+      const clientSecret = typeof existing?.credentials?.client_secret === "string" ? existing.credentials.client_secret : undefined;
+
+      const token = await exchangeOAuthCode({
+        tokenUrl: authConfig.tokenUrl,
+        code,
+        clientId: authConfig.clientId,
+        clientSecret,
+        redirectUri: oauthState.redirect_uri,
+        codeVerifier: oauthState.code_verifier,
+      });
+
+      await saveOAuthTokens({
+        userId: oauthState.user_id,
+        integration,
+        clientSecret,
+        token,
+      });
+
+      const redirect = new URL(`${env.frontendUrl.replace(/\/$/, "")}/`);
+      redirect.searchParams.set("oauth", "success");
+      redirect.searchParams.set("provider", integration.providerId);
+      return res.redirect(redirect.toString());
+    } catch (error) {
+      logger.error("OAuth callback failed:", error);
+      const redirect = new URL(`${env.frontendUrl.replace(/\/$/, "")}/`);
+      redirect.searchParams.set("oauth", "error");
+      return res.redirect(redirect.toString());
     }
   },
 );

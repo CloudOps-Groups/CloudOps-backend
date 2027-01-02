@@ -153,14 +153,18 @@ export const updateToolBodySchema = z.object({
   credentials: credentialsRecordSchema,
 });
 
-const customAuthTypeSchema = z.enum(["none", "bearer", "basic", "custom_header"], {
-  error: "Auth type must be none, bearer, basic, or custom_header",
+const customAuthTypeSchema = z.enum(["none", "bearer", "basic", "custom_header", "oauth"], {
+  error: "Auth type must be none, bearer, basic, custom_header, or oauth",
 });
 
 const customAuthConfigSchema = z
   .object({
     headerName: z.string().trim().max(100).optional(),
     valuePrefix: z.string().max(128).optional(),
+    authorizeUrl: z.string().trim().max(2000).optional(),
+    tokenUrl: z.string().trim().max(2000).optional(),
+    scopes: z.string().trim().max(1000).optional(),
+    clientId: z.string().trim().max(500).optional(),
   })
   .optional();
 
