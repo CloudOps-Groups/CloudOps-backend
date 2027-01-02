@@ -9,6 +9,7 @@ import {
   connectToolBodySchema,
   createCustomToolIntegrationBodySchema,
   customToolIntegrationParamsSchema,
+  testCustomToolIntegrationBodySchema,
   toolProviderParamsSchema,
   updateCustomToolIntegrationBodySchema,
   updateToolBodySchema,
@@ -43,6 +44,7 @@ import {
   updateCustomToolConnection,
   validateCustomToolConnectionCredentials,
 } from "../services/customToolConnectionService";
+import { testMCPConnection } from "../services/aiServerService";
 
 const router = Router();
 
@@ -399,6 +401,34 @@ router.delete(
     } catch (error) {
       logger.error("Failed to delete custom tool integration:", error);
       return res.status(500).json({ error: "Failed to delete custom tool integration" });
+    }
+  },
+);
+
+/**
+ * POST /api/tools/custom-integrations/test
+ */
+router.post(
+  "/custom-integrations/test",
+  requireAuth,
+  validateBody(testCustomToolIntegrationBodySchema),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const userId = req.userId;
+      if (!userId) return res.status(401).json({ error: "Unauthorized" });
+
+      const result = await testMCPConnection({
+        mcpUrl: req.body.mcpUrl,
+        authType: req.body.authType,
+        authConfig: req.body.authConfig ?? {},
+        credentials: req.body.credentials ?? {},
+      });
+
+      return res.json(result);
+    } catch (error) {
+      logger.error("Failed to test custom MCP connection:", error);
+      const message = error instanceof Error ? error.message : "Failed to test MCP connection";
+      return res.status(400).json({ error: message });
     }
   },
 );
