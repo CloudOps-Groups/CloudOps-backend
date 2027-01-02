@@ -50,6 +50,19 @@ import { authenticatedKeyGenerator, createRateLimiter } from "../middleware/rate
 import { env } from "../config/env";
 import { cleanupExpiredOAuthStates, clearOAuthReconnectRequired, consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
 
+
+function normalizeAuthConfig(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+  return {};
+}
 const router = Router();
 
 const mcpTestRateLimiter = createRateLimiter({
@@ -462,7 +475,7 @@ router.post(
       const result = await testMCPConnection({
         mcpUrl,
         authType: req.body.authType,
-        authConfig: req.body.authConfig ?? {},
+        authConfig: normalizeAuthConfig(req.body.authConfig),
         credentials,
       });
 
@@ -658,7 +671,7 @@ router.post(
         await testMCPConnection({
           mcpUrl,
           authType: customIntegration.authType,
-          authConfig: (customIntegration.authConfig ?? {}) as any,
+          authConfig: normalizeAuthConfig(customIntegration.authConfig),
           credentials: creds as Record<string, unknown>,
         });
 
@@ -816,7 +829,7 @@ router.put(
         await testMCPConnection({
           mcpUrl,
           authType: customIntegration.authType,
-          authConfig: (customIntegration.authConfig ?? {}) as any,
+          authConfig: normalizeAuthConfig(customIntegration.authConfig),
           credentials: creds as Record<string, unknown>,
         });
 
