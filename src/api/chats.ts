@@ -34,6 +34,7 @@ import {
 import {
   createMessageContext,
 } from "../services/contextEmbeddingOrchestrator";
+import { getModelToken } from "../services/modelTokenService";
 
 import { generateAIChatTitle } from "../services/aiChatService";
 
@@ -422,11 +423,13 @@ router.post(
       );
 
       try {
+        const geminiKey = await getModelToken(userId, "gemini").catch(() => null);
         await createMessageContext(
           userId,
           chatId,
           message.id,
           content,
+          geminiKey ?? undefined,
         );
       } catch (contextError) {
         // Embedding is optional context index enrichment; never

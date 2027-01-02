@@ -130,6 +130,14 @@ async function getToolCredentials(
   return credentials;
 }
 
+async function tryGetProviderCredential(userId: string, provider: string): Promise<string | null> {
+  try {
+    return await getProviderCredential(userId, provider);
+  } catch {
+    return null;
+  }
+}
+
 export async function prepareAIChatRequest(
   userId: string,
   message: string,
@@ -140,17 +148,29 @@ export async function prepareAIChatRequest(
 ): Promise<AIChatRequest> {
   const selectedProvider = provider ?? "ollama";
 
+  const embeddingApiKeyPromise = selectedProvider === "gemini"
+    ? getProviderCredential(userId, "gemini")
+    : tryGetProviderCredential(userId, "gemini");
+
   const [
     credential,
     toolCredentials,
-    context,
+    embeddingApiKey,
   ] = await Promise.all([
     getProviderCredential(userId, selectedProvider),
     getToolCredentials(userId),
-    chatId
-      ? retrieveContext(userId, chatId, message)
-      : Promise.resolve([]),
+    embeddingApiKeyPromise,
   ]);
+
+  let context: any[] = [];
+  if (chatId && embeddingApiKey) {
+    try {
+      context = await retrieveContext(userId, chatId, message, embeddingApiKey);
+    } catch (error) {
+      logger.warn("Context retrieval skipped", { userId, chatId, error: error instanceof Error ? error.message : String(error) });
+      context = [];
+    }
+  }
 
   logger.info("AI chat request", {
     userId,
@@ -238,13 +258,25 @@ export async function prepareRCARequest(
 ): Promise<RCARequest> {
   const selectedProvider = provider ?? "ollama";
 
-  const [credential, toolCredentials, context] = await Promise.all([
+  const embeddingApiKeyPromise = selectedProvider === "gemini"
+    ? getProviderCredential(userId, "gemini")
+    : tryGetProviderCredential(userId, "gemini");
+
+  const [credential, toolCredentials, embeddingApiKey] = await Promise.all([
     getProviderCredential(userId, selectedProvider),
     getToolCredentials(userId),
-    chatId
-      ? retrieveContext(userId, chatId, symptom)
-      : Promise.resolve([]),
+    embeddingApiKeyPromise,
   ]);
+
+  let context: any[] = [];
+  if (chatId && embeddingApiKey) {
+    try {
+      context = await retrieveContext(userId, chatId, symptom, embeddingApiKey);
+    } catch (error) {
+      logger.warn("Context retrieval skipped", { userId, chatId, error: error instanceof Error ? error.message : String(error) });
+      context = [];
+    }
+  }
 
   logger.info("RCA request", {
     userId,

@@ -11,9 +11,10 @@ export async function retrieveContext(
   userId: string,
   chatId: string,
   query: string,
+  apiKey: string,
   limit = 5,
 ) {
-  const embedding = await generateContextEmbedding(query);
+  const embedding = await generateContextEmbedding(query, apiKey);
 
   const results = await searchContext(
     userId,

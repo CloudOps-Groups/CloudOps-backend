@@ -11,9 +11,11 @@ export async function createMessageContext(
   chatId: string,
   messageId: string,
   content: string,
+  apiKey?: string,
 ) {
+  if (!apiKey) return null;
   const embedding =
-    await generateContextEmbedding(content);
+    await generateContextEmbedding(content, apiKey);
 
   return saveContextChunk(
     userId,
