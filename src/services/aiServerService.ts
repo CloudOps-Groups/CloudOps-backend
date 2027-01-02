@@ -246,14 +246,18 @@ function postJson<T>(
           const status = response.statusCode ?? 500;
 
           if (status < 200 || status >= 300) {
-            reject(
-              new AIProviderError(
-                parsed?.detail ||
-                  parsed?.error ||
-                  `AI server returned status ${status}`,
-                status,
-              ),
-            );
+            const detail = parsed?.detail ?? parsed?.error;
+            let message = `AI server returned status ${status}`;
+            if (typeof detail === "string" && detail.trim()) {
+              message = detail;
+            } else if (Array.isArray(detail)) {
+              message = detail
+                .map((d: any) => (typeof d?.msg === "string" ? d.msg : JSON.stringify(d)))
+                .join("; ") || message;
+            } else if (detail && typeof detail === "object") {
+              message = JSON.stringify(detail);
+            }
+            reject(new AIProviderError(message, status));
             return;
           }
 
