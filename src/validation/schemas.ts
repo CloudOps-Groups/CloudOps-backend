@@ -44,6 +44,10 @@ export const toolProviderParamsSchema = z.object({
   providerId: requiredString("Provider ID", 100),
 });
 
+export const customToolIntegrationParamsSchema = z.object({
+  id: z.uuid("Invalid custom connector ID"),
+});
+
 // ---------------------------------------------------------------------------
 // Chats
 // ---------------------------------------------------------------------------
@@ -149,6 +153,30 @@ export const updateToolBodySchema = z.object({
   credentials: credentialsRecordSchema,
 });
 
+const customAuthTypeSchema = z.enum(["none", "bearer", "basic", "custom_header"], {
+  error: "Auth type must be none, bearer, basic, or custom_header",
+});
+
+const customAuthConfigSchema = z
+  .object({
+    headerName: z.string().trim().max(100).optional(),
+    valuePrefix: z.string().max(128).optional(),
+  })
+  .optional();
+
+export const createCustomToolIntegrationBodySchema = z.object({
+  name: nonBlankString("Connector name", 100),
+  description: z.string().trim().max(500).optional(),
+  mcpUrl: requiredString("MCP URL", 2000),
+  authType: customAuthTypeSchema,
+  authConfig: customAuthConfigSchema,
+  isEnabled: z.boolean().optional(),
+});
+
+export const updateCustomToolIntegrationBodySchema =
+  createCustomToolIntegrationBodySchema;
+
 export type ChatIdParams = z.infer<typeof chatIdParamsSchema>;
 export type AiChatBody = z.infer<typeof aiChatBodySchema>;
 export type AddMessageBody = z.infer<typeof addMessageBodySchema>;
+export type CreateCustomToolIntegrationBody = z.infer<typeof createCustomToolIntegrationBodySchema>;

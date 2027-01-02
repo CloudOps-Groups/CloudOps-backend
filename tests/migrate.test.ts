@@ -66,6 +66,7 @@ describe("discoverMigrations", () => {
         "000_initial_schema.sql",
         "001_service_health_checks.sql",
         "002_custom_tool_integrations.sql",
+        "003_custom_tool_connections.sql",
       ],
     );
 
