@@ -303,3 +303,17 @@ export async function generateChatTitle(
     },
   );
 }
+
+export async function testMCPConnection(request: {
+  mcpUrl: string;
+  authType: string;
+  authConfig?: Record<string, unknown>;
+  credentials?: Record<string, unknown>;
+}): Promise<{ ok: boolean; toolCount: number; tools: string[] }> {
+  return postJson(`${env.aiServerUrl}/api/tools/mcp/test`, {
+    mcp_url: request.mcpUrl,
+    auth_type: request.authType,
+    auth_config: request.authConfig ?? {},
+    credentials: request.credentials ?? {},
+  });
+}

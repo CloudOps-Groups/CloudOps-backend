@@ -176,6 +176,13 @@ export const createCustomToolIntegrationBodySchema = z.object({
 export const updateCustomToolIntegrationBodySchema =
   createCustomToolIntegrationBodySchema;
 
+export const testCustomToolIntegrationBodySchema = z.object({
+  mcpUrl: requiredString("MCP URL", 2000),
+  authType: customAuthTypeSchema,
+  authConfig: customAuthConfigSchema,
+  credentials: credentialsRecordSchema.optional(),
+});
+
 export type ChatIdParams = z.infer<typeof chatIdParamsSchema>;
 export type AiChatBody = z.infer<typeof aiChatBodySchema>;
 export type AddMessageBody = z.infer<typeof addMessageBodySchema>;
