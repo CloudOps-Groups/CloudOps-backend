@@ -62,7 +62,11 @@ describe("discoverMigrations", () => {
 
     assert.deepEqual(
       migrations.map((migration) => migration.version),
-      ["000_initial_schema.sql", "001_service_health_checks.sql"],
+      [
+        "000_initial_schema.sql",
+        "001_service_health_checks.sql",
+        "002_custom_tool_integrations.sql",
+      ],
     );
 
     for (const migration of migrations) {
