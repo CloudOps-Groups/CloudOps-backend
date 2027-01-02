@@ -632,22 +632,25 @@ router.post(
         });
       }
 
-      if (
-        !credentials ||
-        typeof credentials !== "object" ||
-        Array.isArray(credentials)
-      ) {
-        return res.status(400).json({
-          error: "Credentials are required",
-        });
-      }
+      let creds = (credentials && typeof credentials === "object" && !Array.isArray(credentials))
+        ? (credentials as ToolConnectionCredentials)
+        : null;
 
       const customIntegration = await getCustomToolIntegrationByProvider(userId, providerId);
       if (customIntegration) {
-        validateCustomToolConnectionCredentials(
-          customIntegration,
-          credentials as ToolConnectionCredentials,
-        );
+        const hasProvidedCreds = !!creds && Object.keys(creds).length > 0;
+        if (!hasProvidedCreds) {
+          const existing = await getCustomToolConnectionByIntegrationId(userId, customIntegration.id);
+          if (!existing) {
+            return res.status(400).json({ error: "Credentials are required" });
+          }
+          creds = existing.credentials as ToolConnectionCredentials;
+        } else {
+          validateCustomToolConnectionCredentials(
+            customIntegration,
+            creds!,
+          );
+        }
 
         const existing = await getCustomToolConnectionByIntegrationId(
           userId,
@@ -658,12 +661,12 @@ router.post(
           ? await updateCustomToolConnection(
               userId,
               customIntegration.id,
-              credentials as ToolConnectionCredentials,
+              creds as ToolConnectionCredentials,
             )
           : await createCustomToolConnection(
               userId,
               customIntegration.id,
-              credentials as ToolConnectionCredentials,
+              creds as ToolConnectionCredentials,
               typeof connectionName === "string" && connectionName.trim()
                 ? connectionName.trim()
                 : "Default",
@@ -698,17 +701,21 @@ router.post(
         });
       }
 
+      if (!creds || Object.keys(creds).length === 0) {
+        return res.status(400).json({ error: "Credentials are required" });
+      }
+
       const validatedIntegration =
         await validateToolConnectionCredentials(
           integration.id,
-          credentials as ToolConnectionCredentials,
+          creds as ToolConnectionCredentials,
         );
 
       const result =
         await createToolConnection(
           userId,
           validatedIntegration.id,
-          credentials as ToolConnectionCredentials,
+          creds as ToolConnectionCredentials,
           typeof connectionName === "string" &&
             connectionName.trim()
             ? connectionName.trim()
@@ -772,26 +779,29 @@ router.put(
         });
       }
 
-      if (
-        !credentials ||
-        typeof credentials !== "object" ||
-        Array.isArray(credentials)
-      ) {
-        return res.status(400).json({
-          error: "Credentials are required",
-        });
-      }
+      let creds = (credentials && typeof credentials === "object" && !Array.isArray(credentials))
+        ? (credentials as ToolConnectionCredentials)
+        : null;
 
       const customIntegration = await getCustomToolIntegrationByProvider(userId, providerId);
       if (customIntegration) {
-        validateCustomToolConnectionCredentials(
-          customIntegration,
-          credentials as ToolConnectionCredentials,
-        );
+        const hasProvidedCreds = !!creds && Object.keys(creds).length > 0;
+        if (!hasProvidedCreds) {
+          const existing = await getCustomToolConnectionByIntegrationId(userId, customIntegration.id);
+          if (!existing) {
+            return res.status(400).json({ error: "Credentials are required" });
+          }
+          creds = existing.credentials as ToolConnectionCredentials;
+        } else {
+          validateCustomToolConnectionCredentials(
+            customIntegration,
+            creds!,
+          );
+        }
         const result = await updateCustomToolConnection(
           userId,
           customIntegration.id,
-          credentials as ToolConnectionCredentials,
+          creds as ToolConnectionCredentials,
         );
         if (!result) {
           return res.status(404).json({ error: "Tool connection not found" });
@@ -821,16 +831,20 @@ router.put(
         });
       }
 
+      if (!creds || Object.keys(creds).length === 0) {
+        return res.status(400).json({ error: "Credentials are required" });
+      }
+
       const validatedIntegration =
         await validateToolConnectionCredentials(
           integration.id,
-          credentials as ToolConnectionCredentials,
+          creds as ToolConnectionCredentials,
         );
 
       const result = await updateToolConnection(
         userId,
         validatedIntegration.id,
-        credentials as ToolConnectionCredentials,
+        creds as ToolConnectionCredentials,
       );
 
       if (!result) {
