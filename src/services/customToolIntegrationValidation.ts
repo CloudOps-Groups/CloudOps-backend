@@ -156,6 +156,43 @@ export function getAuthStrategy(authType: CustomAuthType): AuthStrategy {
   return strategy;
 }
 
+function isBlockedHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "::1" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+
+  // Block private/link-local IPv4 literals.
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4) {
+    const parts = ipv4.slice(1).map((n) => Number(n));
+    if (parts.some((n) => n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    return false;
+  }
+
+  // Block common private IPv6 literals.
+  if (host.includes(":")) {
+    if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function normalizeMcpUrl(value: unknown): string {
   const mcpUrl = asTrimmedString(value);
 
@@ -180,6 +217,10 @@ export function normalizeMcpUrl(value: unknown): string {
 
   if (parsed.hash) {
     throw new Error("MCP URL must not include a fragment");
+  }
+
+  if (isBlockedHostname(parsed.hostname)) {
+    throw new Error("MCP URL host is not allowed");
   }
 
   return parsed.toString();
