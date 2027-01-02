@@ -191,6 +191,7 @@ export const testCustomToolIntegrationBodySchema = z.object({
   authType: customAuthTypeSchema,
   authConfig: customAuthConfigSchema,
   credentials: credentialsRecordSchema.optional(),
+  useSavedCredentials: z.boolean().optional(),
 });
 
 export type ChatIdParams = z.infer<typeof chatIdParamsSchema>;
