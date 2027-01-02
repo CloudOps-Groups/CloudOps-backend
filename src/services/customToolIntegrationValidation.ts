@@ -43,15 +43,117 @@ export interface UpdateCustomToolIntegrationInput {
   isEnabled?: boolean;
 }
 
-const ALLOWED_AUTH_TYPES = new Set<CustomAuthType>([
-  "none",
-  "bearer",
-  "basic",
-  "custom_header",
-]);
+export interface ConnectionSchemaField {
+  key: string;
+  label: string;
+  type: string;
+  required: boolean;
+  secret: boolean;
+}
+
+interface AuthStrategy {
+  type: CustomAuthType;
+  normalizeConfig(authConfig: unknown): CustomAuthConfig;
+  connectionSchema(): { fields: ConnectionSchemaField[] };
+}
 
 function asTrimmedString(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+const noneAuthStrategy: AuthStrategy = {
+  type: "none",
+  normalizeConfig: () => ({}),
+  connectionSchema: () => ({ fields: [] }),
+};
+
+const bearerAuthStrategy: AuthStrategy = {
+  type: "bearer",
+  normalizeConfig: () => ({}),
+  connectionSchema: () => ({
+    fields: [
+      {
+        key: "access_token",
+        label: "Access Token",
+        type: "password",
+        required: true,
+        secret: true,
+      },
+    ],
+  }),
+};
+
+const basicAuthStrategy: AuthStrategy = {
+  type: "basic",
+  normalizeConfig: () => ({}),
+  connectionSchema: () => ({
+    fields: [
+      {
+        key: "username",
+        label: "Username",
+        type: "text",
+        required: true,
+        secret: false,
+      },
+      {
+        key: "password",
+        label: "Password / Token",
+        type: "password",
+        required: true,
+        secret: true,
+      },
+    ],
+  }),
+};
+
+const customHeaderAuthStrategy: AuthStrategy = {
+  type: "custom_header",
+  normalizeConfig: (authConfig: unknown) => {
+    const raw =
+      authConfig && typeof authConfig === "object" && !Array.isArray(authConfig)
+        ? (authConfig as Record<string, unknown>)
+        : {};
+
+    const headerName = asTrimmedString(raw.headerName) || "Authorization";
+    const valuePrefix =
+      typeof raw.valuePrefix === "string" ? raw.valuePrefix : "";
+
+    if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
+      throw new Error("Header name must contain only letters, numbers, or hyphens");
+    }
+
+    if (valuePrefix.length > 128) {
+      throw new Error("Header value prefix is too long");
+    }
+
+    return { headerName, valuePrefix };
+  },
+  connectionSchema: () => ({
+    fields: [
+      {
+        key: "header_value",
+        label: "Header Value / Token",
+        type: "password",
+        required: true,
+        secret: true,
+      },
+    ],
+  }),
+};
+
+const AUTH_STRATEGIES: Record<CustomAuthType, AuthStrategy> = {
+  none: noneAuthStrategy,
+  bearer: bearerAuthStrategy,
+  basic: basicAuthStrategy,
+  custom_header: customHeaderAuthStrategy,
+};
+
+export function getAuthStrategy(authType: CustomAuthType): AuthStrategy {
+  const strategy = AUTH_STRATEGIES[authType];
+  if (!strategy) {
+    throw new Error("Unsupported auth type");
+  }
+  return strategy;
 }
 
 export function normalizeMcpUrl(value: unknown): string {
@@ -87,32 +189,7 @@ export function normalizeAuthConfig(
   authType: CustomAuthType,
   authConfig: unknown,
 ): CustomAuthConfig {
-  const raw =
-    authConfig && typeof authConfig === "object" && !Array.isArray(authConfig)
-      ? (authConfig as Record<string, unknown>)
-      : {};
-
-  if (authType !== "custom_header") {
-    return {};
-  }
-
-  const headerName =
-    asTrimmedString(raw.headerName) || "Authorization";
-  const valuePrefix =
-    typeof raw.valuePrefix === "string" ? raw.valuePrefix : "";
-
-  if (!/^[A-Za-z0-9-]+$/.test(headerName)) {
-    throw new Error("Header name must contain only letters, numbers, or hyphens");
-  }
-
-  if (valuePrefix.length > 128) {
-    throw new Error("Header value prefix is too long");
-  }
-
-  return {
-    headerName,
-    valuePrefix,
-  };
+  return getAuthStrategy(authType).normalizeConfig(authConfig);
 }
 
 export function normalizeCustomToolIntegrationInput(
@@ -122,6 +199,7 @@ export function normalizeCustomToolIntegrationInput(
   const description = asTrimmedString(input.description);
   const mcpUrl = normalizeMcpUrl(input.mcpUrl);
   const authType = input.authType;
+  const strategy = getAuthStrategy(authType);
 
   if (!name) {
     throw new Error("Connector name is required");
@@ -135,16 +213,12 @@ export function normalizeCustomToolIntegrationInput(
     throw new Error("Description is too long");
   }
 
-  if (!ALLOWED_AUTH_TYPES.has(authType)) {
-    throw new Error("Unsupported auth type");
-  }
-
   return {
     name,
     description: description || null,
     mcpUrl,
     authType,
-    authConfig: normalizeAuthConfig(authType, input.authConfig),
+    authConfig: strategy.normalizeConfig(input.authConfig),
     isEnabled: input.isEnabled !== false,
   };
 }
@@ -154,51 +228,5 @@ export function buildCustomProviderId(id: string = randomUUID()): string {
 }
 
 export function buildCustomConnectionSchema(authType: CustomAuthType) {
-  switch (authType) {
-    case "none":
-      return { fields: [] };
-    case "bearer":
-      return {
-        fields: [
-          {
-            key: "access_token",
-            label: "Access Token",
-            type: "password",
-            required: true,
-            secret: true,
-          },
-        ],
-      };
-    case "basic":
-      return {
-        fields: [
-          {
-            key: "username",
-            label: "Username",
-            type: "text",
-            required: true,
-            secret: false,
-          },
-          {
-            key: "password",
-            label: "Password / Token",
-            type: "password",
-            required: true,
-            secret: true,
-          },
-        ],
-      };
-    case "custom_header":
-      return {
-        fields: [
-          {
-            key: "header_value",
-            label: "Header Value / Token",
-            type: "password",
-            required: true,
-            secret: true,
-          },
-        ],
-      };
-  }
+  return getAuthStrategy(authType).connectionSchema();
 }
