@@ -48,7 +48,7 @@ import {
 import { testMCPConnection } from "../services/aiServerService";
 import { authenticatedKeyGenerator, createRateLimiter } from "../middleware/rateLimit";
 import { env } from "../config/env";
-import { consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
+import { cleanupExpiredOAuthStates, consumeOAuthState, createOAuthState, createPkce, exchangeOAuthCode, saveOAuthTokens } from "../services/customToolOAuthService";
 
 const router = Router();
 
@@ -484,7 +484,9 @@ router.post(
         return res.status(400).json({ error: "OAuth config requires authorizeUrl, tokenUrl, and clientId" });
       }
 
-      const redirectUri = `${env.frontendUrl.replace(/\/$/, "")}/oauth/callback`;
+      await cleanupExpiredOAuthStates().catch(() => undefined);
+      const backendBase = `${req.protocol}://${req.get("host")}`;
+      const redirectUri = `${backendBase}/api/tools/custom-integrations/oauth/callback`;
       const { verifier, challenge } = createPkce();
       const state = await createOAuthState({
         userId,

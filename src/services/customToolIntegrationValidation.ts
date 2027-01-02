@@ -167,11 +167,14 @@ const oauthAuthStrategy: AuthStrategy = {
     const tokenUrl = normalizeOptionalUrl(raw.tokenUrl, "OAuth token URL");
     const scopes = asTrimmedString(raw.scopes);
     const clientId = asTrimmedString(raw.clientId);
+    if (!authorizeUrl) throw new Error("OAuth authorize URL is required");
+    if (!tokenUrl) throw new Error("OAuth token URL is required");
+    if (!clientId) throw new Error("OAuth client ID is required");
     return {
-      ...(authorizeUrl ? { authorizeUrl } : {}),
-      ...(tokenUrl ? { tokenUrl } : {}),
+      authorizeUrl,
+      tokenUrl,
+      clientId,
       ...(scopes ? { scopes } : {}),
-      ...(clientId ? { clientId } : {}),
     };
   },
   connectionSchema: () => ({

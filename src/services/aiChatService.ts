@@ -12,6 +12,7 @@ import {
 import {
   listCustomToolIntegrations,
 } from "./customToolIntegrationService";
+import { refreshOAuthTokenIfNeeded } from "./customToolOAuthService";
 import {
   generateChatTitle,
   sendToAIServer,
@@ -100,6 +101,19 @@ async function getToolCredentials(
       continue;
     }
 
+    let creds = connection.credentials;
+    if (integration.authType === "oauth") {
+      try {
+        creds = await refreshOAuthTokenIfNeeded({
+          userId,
+          integration,
+          credentials: connection.credentials,
+        });
+      } catch {
+        // Keep existing credentials; request may fail and user can reconnect.
+      }
+    }
+
     credentials[connection.providerId] = {
       __custom_mcp__: true,
       name: integration.name,
@@ -107,7 +121,7 @@ async function getToolCredentials(
       mcp_url: integration.mcpUrl,
       auth_type: integration.authType,
       auth_config: integration.authConfig,
-      credentials: connection.credentials,
+      credentials: creds,
     };
   }
 

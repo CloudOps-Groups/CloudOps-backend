@@ -107,11 +107,66 @@ export async function saveOAuthTokens(params: {
 
   const existing = await getCustomToolConnectionByIntegrationId(params.userId, params.integration.id);
   if (existing) {
-    // preserve client_secret if not passed this time
+    // preserve client_secret/refresh_token if not passed this time
     const merged = { ...existing.credentials, ...credentials };
     if (!params.clientSecret && existing.credentials?.client_secret) merged.client_secret = existing.credentials.client_secret;
+    if (!params.token.refresh_token && existing.credentials?.refresh_token) merged.refresh_token = existing.credentials.refresh_token;
     return await updateCustomToolConnection(params.userId, params.integration.id, merged as any);
   }
 
   return await createCustomToolConnection(params.userId, params.integration.id, credentials as any, "OAuth");
+}
+
+export async function refreshOAuthTokenIfNeeded(params: {
+  userId: string;
+  integration: CustomToolIntegration;
+  credentials: Record<string, unknown>;
+}): Promise<Record<string, unknown>> {
+  const expiresAt = typeof params.credentials.expires_at === "string" ? Date.parse(params.credentials.expires_at) : NaN;
+  const shouldRefresh = Number.isFinite(expiresAt) ? expiresAt - Date.now() < 60_000 : false;
+  const refreshToken = typeof params.credentials.refresh_token === "string" ? params.credentials.refresh_token : "";
+  if (!shouldRefresh || !refreshToken) return params.credentials;
+
+  const tokenUrl = params.integration.authConfig?.tokenUrl;
+  if (!tokenUrl) return params.credentials;
+
+  const body = new URLSearchParams();
+  body.set("grant_type", "refresh_token");
+  body.set("refresh_token", refreshToken);
+  const clientId = params.integration.authConfig?.clientId;
+  const clientSecret = typeof params.credentials.client_secret === "string" ? params.credentials.client_secret : undefined;
+  if (clientId) body.set("client_id", clientId);
+  if (clientSecret) body.set("client_secret", clientSecret);
+
+  const res = await fetch(tokenUrl, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body,
+  });
+  const data: any = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.access_token) {
+    return params.credentials; // keep existing token; caller may fail and user can reconnect
+  }
+
+  await saveOAuthTokens({
+    userId: params.userId,
+    integration: params.integration,
+    clientSecret,
+    token: data,
+  });
+
+  return {
+    ...params.credentials,
+    access_token: data.access_token,
+    ...(data.refresh_token ? { refresh_token: data.refresh_token } : {}),
+    ...(data.token_type ? { token_type: data.token_type } : {}),
+    ...(data.expires_in ? { expires_at: new Date(Date.now() + data.expires_in * 1000).toISOString() } : {}),
+  };
+}
+
+export async function cleanupExpiredOAuthStates(): Promise<void> {
+  await query(
+    new Map([["cleanup", `delete from public.custom_tool_oauth_states where expires_at <= now()`]]),
+    "cleanup",
+  );
 }
