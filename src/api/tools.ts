@@ -36,6 +36,7 @@ import {
   listCustomToolIntegrations,
   updateCustomToolIntegration,
 } from "../services/customToolIntegrationService";
+import { normalizeMcpUrl } from "../services/customToolIntegrationValidation";
 import {
   createCustomToolConnection,
   deleteCustomToolConnectionByIntegrationId,
@@ -45,8 +46,16 @@ import {
   validateCustomToolConnectionCredentials,
 } from "../services/customToolConnectionService";
 import { testMCPConnection } from "../services/aiServerService";
+import { authenticatedKeyGenerator, createRateLimiter } from "../middleware/rateLimit";
 
 const router = Router();
+
+const mcpTestRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  limit: 10,
+  message: "Too many MCP connection tests. Please try again shortly.",
+  keyGenerator: authenticatedKeyGenerator,
+});
 
 /**
  * GET /api/tools/integrations
@@ -411,14 +420,16 @@ router.delete(
 router.post(
   "/custom-integrations/test",
   requireAuth,
+  mcpTestRateLimiter,
   validateBody(testCustomToolIntegrationBodySchema),
   async (req: AuthenticatedRequest, res) => {
     try {
       const userId = req.userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
+      const mcpUrl = normalizeMcpUrl(req.body.mcpUrl);
       const result = await testMCPConnection({
-        mcpUrl: req.body.mcpUrl,
+        mcpUrl,
         authType: req.body.authType,
         authConfig: req.body.authConfig ?? {},
         credentials: req.body.credentials ?? {},

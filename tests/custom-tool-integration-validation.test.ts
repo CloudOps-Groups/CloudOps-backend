@@ -25,6 +25,10 @@ describe("custom tool integration validation", () => {
       () => normalizeMcpUrl("https://user:pass@grafana.example.com/mcp"),
       /must not include credentials/,
     );
+
+    assert.throws(() => normalizeMcpUrl("http://localhost:8080/mcp"), /not allowed/);
+    assert.throws(() => normalizeMcpUrl("http://127.0.0.1/mcp"), /not allowed/);
+    assert.throws(() => normalizeMcpUrl("https://192.168.1.10/mcp"), /not allowed/);
   });
 
   it("builds Grafana-style bearer connector config", () => {
