@@ -177,6 +177,7 @@ export const updateCustomToolIntegrationBodySchema =
   createCustomToolIntegrationBodySchema;
 
 export const testCustomToolIntegrationBodySchema = z.object({
+  id: z.uuid("Invalid custom connector ID").optional(),
   mcpUrl: requiredString("MCP URL", 2000),
   authType: customAuthTypeSchema,
   authConfig: customAuthConfigSchema,

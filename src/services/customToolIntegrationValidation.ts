@@ -156,21 +156,8 @@ export function getAuthStrategy(authType: CustomAuthType): AuthStrategy {
   return strategy;
 }
 
-function isBlockedHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host === "0.0.0.0" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal")
-  ) {
-    return true;
-  }
-
-  // Block private/link-local IPv4 literals.
+function isBlockedIpLiteral(host: string): boolean {
+  // IPv4
   const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4) {
     const parts = ipv4.slice(1).map((n) => Number(n));
@@ -180,17 +167,58 @@ function isBlockedHostname(hostname: string): boolean {
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
     return false;
   }
-
-  // Block common private IPv6 literals.
+  // IPv6 literal
   if (host.includes(":")) {
-    if (host === "::1" || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("fe80:")) {
-      return true;
+    const h = host.toLowerCase();
+    if (h === "::1" || h === "::") return true;
+    if (h.startsWith("fc") || h.startsWith("fd")) return true; // ULA
+    if (h.startsWith("fe80:")) return true; // link-local
+    if (h.startsWith("::ffff:")) return isBlockedIpLiteral(h.slice("::ffff:".length));
+  }
+  return false;
+}
+
+function isBlockedHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (
+    host === "localhost" ||
+    host === "0.0.0.0" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal")
+  ) {
+    return true;
+  }
+  return isBlockedIpLiteral(host);
+}
+
+export async function assertSafeMcpUrl(value: string): Promise<void> {
+  const parsed = new URL(value);
+  const host = parsed.hostname.toLowerCase().replace(/\.$/, "");
+  if (isBlockedHostname(host)) {
+    throw new Error("MCP URL host is not allowed");
+  }
+  // DNS resolution check (best-effort SSRF guard).
+  if (!isBlockedIpLiteral(host)) {
+    const dns = await import("node:dns/promises");
+    try {
+      const results = await dns.lookup(host, { all: true, verbatim: true });
+      if (!results.length) throw new Error("MCP URL host could not be resolved");
+      for (const result of results) {
+        if (isBlockedHostname(result.address) || isBlockedIpLiteral(result.address.toLowerCase())) {
+          throw new Error("MCP URL host is not allowed");
+        }
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "MCP URL host is not allowed") throw error;
+      if (error instanceof Error && error.message === "MCP URL host could not be resolved") throw error;
+      // For DNS failures, fail closed.
+      throw new Error("MCP URL host could not be resolved");
     }
   }
-
-  return false;
 }
 
 export function normalizeMcpUrl(value: unknown): string {

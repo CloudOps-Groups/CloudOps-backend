@@ -36,7 +36,7 @@ import {
   listCustomToolIntegrations,
   updateCustomToolIntegration,
 } from "../services/customToolIntegrationService";
-import { normalizeMcpUrl } from "../services/customToolIntegrationValidation";
+import { assertSafeMcpUrl, normalizeMcpUrl } from "../services/customToolIntegrationValidation";
 import {
   createCustomToolConnection,
   deleteCustomToolConnectionByIntegrationId,
@@ -181,6 +181,10 @@ router.get(
           mcpUrl: integration.mcpUrl,
           authType: integration.authType,
           authConfig: integration.authConfig,
+          lastTestedAt: (integration as any).lastTestedAt ?? null,
+          lastTestStatus: (integration as any).lastTestStatus ?? "untested",
+          lastTestToolCount: (integration as any).lastTestToolCount ?? null,
+          lastTestError: (integration as any).lastTestError ?? null,
           status: connection ? connection.status : "available",
           connection: connection
             ? {
@@ -308,6 +312,10 @@ router.get(
             connectionSchema: buildCustomConnectionSchema(integration.authType),
             isEnabled: integration.isEnabled,
             isCustom: true,
+            lastTestedAt: (integration as any).lastTestedAt ?? null,
+            lastTestStatus: (integration as any).lastTestStatus ?? "untested",
+            lastTestToolCount: (integration as any).lastTestToolCount ?? null,
+            lastTestError: (integration as any).lastTestError ?? null,
             status: connection ? connection.status : "available",
             connection: connection
               ? {
@@ -345,7 +353,9 @@ router.post(
       const userId = req.userId;
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
-      const integration = await createCustomToolIntegration(userId, req.body);
+      const mcpUrl = normalizeMcpUrl(req.body.mcpUrl);
+      await assertSafeMcpUrl(mcpUrl);
+      const integration = await createCustomToolIntegration(userId, { ...req.body, mcpUrl });
       return res.status(201).json({ integration });
     } catch (error) {
       logger.error("Failed to create custom tool integration:", error);
@@ -375,7 +385,9 @@ router.put(
         return res.status(404).json({ error: "Custom connector not found" });
       }
 
-      const integration = await updateCustomToolIntegration(userId, id, req.body);
+      const mcpUrl = normalizeMcpUrl(req.body.mcpUrl);
+      await assertSafeMcpUrl(mcpUrl);
+      const integration = await updateCustomToolIntegration(userId, id, { ...req.body, mcpUrl });
       return res.json({ integration });
     } catch (error) {
       logger.error("Failed to update custom tool integration:", error);
@@ -428,6 +440,7 @@ router.post(
       if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
       const mcpUrl = normalizeMcpUrl(req.body.mcpUrl);
+      await assertSafeMcpUrl(mcpUrl);
       const result = await testMCPConnection({
         mcpUrl,
         authType: req.body.authType,
