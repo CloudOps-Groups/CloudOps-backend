@@ -14,6 +14,7 @@ import {
 } from "./customToolIntegrationService";
 import { refreshOAuthTokenIfNeeded } from "./customToolOAuthService";
 import {
+  AIProviderError,
   generateChatTitle,
   sendToAIServer,
   type AIChatRequest,
@@ -44,10 +45,11 @@ async function getProviderCredential(
   );
 
   if (!apiKey) {
-    throw new Error(
+    throw new AIProviderError(
       provider === "ollama"
-        ? "No Ollama HTTPS base URL configured"
-        : `No API key configured for provider: ${provider}`,
+        ? "No Ollama HTTPS base URL configured. Add it in Settings."
+        : `No API key configured for provider: ${provider}. Add it in Settings.`,
+      400,
     );
   }
 
