@@ -7,6 +7,12 @@ import {
   getUserToolConnections,
 } from "./toolConnectionService";
 import {
+  listCustomToolConnections,
+} from "./customToolConnectionService";
+import {
+  listCustomToolIntegrations,
+} from "./customToolIntegrationService";
+import {
   generateChatTitle,
   sendToAIServer,
   type AIChatRequest,
@@ -56,8 +62,12 @@ async function getProviderCredential(
 async function getToolCredentials(
   userId: string,
 ) {
-  const connections =
-    await getUserToolConnections(userId);
+  const [connections, customConnections, customIntegrations] =
+    await Promise.all([
+      getUserToolConnections(userId),
+      listCustomToolConnections(userId),
+      listCustomToolIntegrations(userId),
+    ]);
 
   const credentials: Record<
     string,
@@ -71,6 +81,34 @@ async function getToolCredentials(
 
     credentials[connection.providerId] =
       connection.credentials;
+  }
+
+  const customIntegrationById = new Map(
+    customIntegrations.map((integration) => [integration.id, integration]),
+  );
+
+  for (const connection of customConnections) {
+    if (!connection.providerId) {
+      continue;
+    }
+
+    const integration = customIntegrationById.get(
+      connection.customIntegrationId,
+    );
+
+    if (!integration || !integration.isEnabled) {
+      continue;
+    }
+
+    credentials[connection.providerId] = {
+      __custom_mcp__: true,
+      name: integration.name,
+      description: integration.description,
+      mcp_url: integration.mcpUrl,
+      auth_type: integration.authType,
+      auth_config: integration.authConfig,
+      credentials: connection.credentials,
+    };
   }
 
   return credentials;
