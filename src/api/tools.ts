@@ -652,6 +652,16 @@ router.post(
           );
         }
 
+        // Validate the MCP connection before saving credentials.
+        const mcpUrl = normalizeMcpUrl(customIntegration.mcpUrl);
+        await assertSafeMcpUrl(mcpUrl);
+        await testMCPConnection({
+          mcpUrl,
+          authType: customIntegration.authType,
+          authConfig: (customIntegration.authConfig ?? {}) as any,
+          credentials: creds as Record<string, unknown>,
+        });
+
         const existing = await getCustomToolConnectionByIntegrationId(
           userId,
           customIntegration.id,
@@ -743,8 +753,10 @@ router.post(
         error,
       );
 
-      return res.status(500).json({
-        error: "Failed to connect tool",
+      const message = error instanceof Error ? error.message : "Failed to connect tool";
+      const status = error instanceof Error ? 400 : 500;
+      return res.status(status).json({
+        error: message,
       });
     }
   },
@@ -798,6 +810,16 @@ router.put(
             creds!,
           );
         }
+
+        const mcpUrl = normalizeMcpUrl(customIntegration.mcpUrl);
+        await assertSafeMcpUrl(mcpUrl);
+        await testMCPConnection({
+          mcpUrl,
+          authType: customIntegration.authType,
+          authConfig: (customIntegration.authConfig ?? {}) as any,
+          credentials: creds as Record<string, unknown>,
+        });
+
         const result = await updateCustomToolConnection(
           userId,
           customIntegration.id,
@@ -868,8 +890,10 @@ router.put(
     } catch (error) {
       logger.error("Failed to update tool credentials:", error);
 
-      return res.status(500).json({
-        error: "Failed to update tool credentials",
+      const message = error instanceof Error ? error.message : "Failed to update tool credentials";
+      const status = error instanceof Error ? 400 : 500;
+      return res.status(status).json({
+        error: message,
       });
     }
   },
